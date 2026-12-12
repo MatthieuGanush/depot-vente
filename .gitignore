@@ -1,3 +1,8 @@
 *.xlsx
 *.apk
 signature/
+android/signature/
+android/app/src/main/assets/client.json
+android/**/build/
+android/.gradle/
+*.p12

@@ -1,0 +1,25 @@
+plugins { id "com.android.application" }
+def sig = new Properties()
+file("../signature/signature.properties").withInputStream { sig.load(it) }
+android {
+    namespace = "fr.atelier.depotvente"
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
+    defaultConfig {
+        applicationId = "fr.atelier.depotvente"
+        minSdk = 31
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1"
+    }
+    signingConfigs {
+        maison {
+            storeFile = file("../signature/depot-vente.p12")
+            storePassword = sig["mdp"]
+            keyAlias = "depot-vente"
+            keyPassword = sig["mdp"]
+        }
+    }
+    buildTypes { release { signingConfig = signingConfigs.maison; minifyEnabled = false } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}

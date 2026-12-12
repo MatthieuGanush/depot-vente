@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/fond" android:clipToOutline="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp"
+        android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="8dp" android:paddingTop="8dp">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/titre" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:ellipsize="end" android:text="Dépôt-vente" android:fontFamily="serif"
+                android:textSize="17sp" android:textStyle="bold" android:textColor="@color/texte"/>
+            <TextView android:id="@+id/sous_titre" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="1" android:textSize="12sp" android:textColor="@color/discret"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/bloc_facturer" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="vertical" android:gravity="end" android:paddingEnd="4dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="à facturer"
+                android:textSize="11sp" android:textColor="@color/discret"/>
+            <TextView android:id="@+id/facturer" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="17sp" android:textStyle="bold" android:textColor="@color/accent" android:fontFamily="serif"/>
+        </LinearLayout>
+        <TextView android:id="@+id/ouvrir" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center"
+            android:text="↗" android:textSize="20sp" android:textColor="@color/accent" android:contentDescription="Ouvrir l'appli"/>
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/liste" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent"/>
+        <TextView android:id="@+id/vide" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"
+            android:padding="16dp" android:text="Chargement…" android:textSize="14sp" android:textColor="@color/discret"/>
+    </FrameLayout>
+    <TextView android:id="@+id/pied" android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center"
+        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/discret"/>
+</LinearLayout>

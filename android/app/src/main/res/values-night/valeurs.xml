@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fond">#251F1B</color>
+    <color name="texte">#EFE6DC</color>
+    <color name="discret">#A8998B</color>
+    <color name="accent">#D08A55</color>
+    <color name="bouton">#322A24</color>
+    <color name="rouge">#FF8A80</color>
+</resources>

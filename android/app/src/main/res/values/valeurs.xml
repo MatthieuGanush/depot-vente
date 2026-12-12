@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="description">Stock en boutique et ventes en un geste</string>
+    <color name="icone_fond">#F5EFE6</color>
+    <color name="fond">#FFFCF7</color>
+    <color name="texte">#2B241F</color>
+    <color name="discret">#85766A</color>
+    <color name="accent">#9A5629</color>
+    <color name="bouton">#EFE6D8</color>
+    <color name="rouge">#B3261E</color>
+</resources>
