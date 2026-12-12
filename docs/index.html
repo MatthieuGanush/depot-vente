@@ -501,6 +501,36 @@ function rendre() {
   $("#vue").innerHTML = (VUES[S.vue] || VUES.stock)();
   scrollTo(0, y);
   etatSynchro();
+  if (S.vue === "reglages" && S.mode === "drive" && valide(jeton)) chargerPartages();
+}
+
+// ---------- partage en lecture du dossier « Dépôt-vente » -------------------------------------
+async function chargerPartages() {
+  const el = $("#partages");
+  if (!el) return;
+  try {
+    const dos = await dossier("dossier", "Dépôt-vente");
+    const r = await api(`files/${dos}/permissions?fields=permissions(id,type,role,emailAddress,displayName)`);
+    const ps = r.permissions.filter((x) => x.role !== "owner");
+    if (!$("#partages")) return;
+    $("#partages").innerHTML = ps.length
+      ? ps.map((x) => `<div class="cond"><span>${esc(x.displayName || x.emailAddress || x.type)}${x.displayName && x.emailAddress ? ` <span class="muted">· ${esc(x.emailAddress)}</span>` : ""}</span><button class="x" data-a="retirer-partage" data-id="${esc(x.id)}" title="Retirer">✕</button></div>`).join("")
+      : "Partagé avec personne.";
+  } catch (e) { if ($("#partages")) $("#partages").textContent = "Partages illisibles : " + e.message; }
+}
+async function partager() {
+  const a = $("#partage-email").value.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) { toast("Adresse e-mail à vérifier"); return; }
+  try {
+    await connecter();
+    const dos = await dossier("dossier", "Dépôt-vente");
+    const robot = a.endsWith(".gserviceaccount.com");  // un compte de service ne reçoit pas de mail
+    await api(`files/${dos}/permissions?sendNotificationEmail=${!robot}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "user", role: "reader", emailAddress: a }) });
+    toast(`Partagé en lecture avec ${a}`);
+    $("#partage-email").value = "";
+    chargerPartages();
+  } catch (e) { toast("Pas partagé : " + e.message); }
 }
 
 function entete(titre, sous) {
@@ -651,6 +681,10 @@ VUES.reglages = () => {
       <button class="btn" data-a="restaurer">Restaurer une sauvegarde</button>
       ${S.mode === "drive" ? `<button class="btn danger" data-a="deconnexion">Se déconnecter</button>` : ""}
     </div>
+    ${S.mode === "drive" ? `<h3 style="margin-top:20px">Partager mon suivi (lecture seule)</h3>
+    <p class="muted petit" style="margin:0">Les personnes ajoutées ici voient ton stock, tes ventes et tes factures, sans pouvoir rien changer. Tu peux retirer un partage quand tu veux.</p>
+    <div id="partages" class="petit muted" style="margin-top:8px">${valide(jeton) ? "Chargement…" : `<button class="lien" data-a="reconnexion">Se reconnecter pour voir les partages</button>`}</div>
+    <div class="rang" style="align-items:center"><input id="partage-email" type="email" placeholder="adresse e-mail" style="flex:1;min-width:200px"><button class="btn" data-a="partager">Partager</button></div>` : ""}
     <label>Apparence</label><select data-change="theme" style="width:auto">${[["", "Comme le système"], ["light", "Clair"], ["dark", "Sombre"]].map(([v, l]) => `<option value="${v}" ${(lireLocal("dv-theme") || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
   </div>`;
   return h;
@@ -1150,6 +1184,12 @@ const A = {
   },
   restaurer: () => $("#fichier-json").click(),
   "valider-import": validerImport,
+  partager: () => partager(),
+  "retirer-partage": async (el) => {
+    if (!confirm("Retirer ce partage ? Cette personne ne verra plus ton suivi.")) return;
+    try { const dos = await dossier("dossier", "Dépôt-vente"); await api(`files/${dos}/permissions/${el.dataset.id}`, { method: "DELETE" }, true); toast("Partage retiré"); chargerPartages(); }
+    catch (e) { toast("Problème : " + e.message); }
+  },
 };
 
 document.addEventListener("click", (e) => {
