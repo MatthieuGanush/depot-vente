@@ -1,0 +1,1164 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b211b">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<title>Dépôt-vente</title>
+<style>
+:root {
+  --bg: #f5efe6; --surface: #fffcf7; --surface2: #efe6d8; --text: #2b241f; --muted: #85766a;
+  --line: #e4d8c6; --accent: #9a5629; --accent-fg: #fff; --ok: #4f7a3a; --danger: #b3261e; --warn: #a8670f;
+  --ombre: 0 1px 2px rgba(60, 40, 20, .06), 0 4px 14px rgba(60, 40, 20, .06);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b1613; --surface: #251f1b; --surface2: #322a24; --text: #efe6dc; --muted: #a8998b;
+    --line: #3b322b; --accent: #d08a55; --accent-fg: #1b1613; --ok: #8fbf75; --danger: #ff8a80; --warn: #e6a650;
+    --ombre: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b1613; --surface: #251f1b; --surface2: #322a24; --text: #efe6dc; --muted: #a8998b;
+  --line: #3b322b; --accent: #d08a55; --accent-fg: #1b1613; --ok: #8fbf75; --danger: #ff8a80; --warn: #e6a650;
+  --ombre: none; color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+h1, h2, h3, .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 600; }
+h1 { font-size: 28px; margin: 0; }
+h2 { font-size: 21px; margin: 0 0 10px; }
+h3 { font-size: 17px; margin: 0 0 8px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, select, textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+.cache { display: none !important; }
+.muted { color: var(--muted); }
+.petit { font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 16px; border-radius: 12px; background: var(--surface2); font-weight: 600; white-space: nowrap; }
+.btn.principal { background: var(--accent); color: var(--accent-fg); }
+.btn.danger { color: var(--danger); }
+.btn.large { width: 100%; padding: 15px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:not(:disabled):active { transform: scale(.98); }
+.lien { color: var(--accent); font-weight: 600; }
+
+/* accueil */
+#accueil { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 24px; max-width: 460px; margin: 0 auto; }
+#accueil .marque { width: 64px; height: 64px; }
+#accueil p { margin: 0; color: var(--muted); }
+
+/* structure */
+#appli { min-height: 100vh; }
+nav { position: fixed; z-index: 5; background: var(--surface); }
+nav button { display: flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 600; }
+nav button svg { width: 22px; height: 22px; flex: none; }
+nav button.actif { color: var(--accent); }
+main { padding: 16px 16px 110px; max-width: 980px; margin: 0 auto; }
+.entete { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.entete h1 { flex: 1; min-width: 180px; }
+#synchro { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); padding: 6px 10px; border-radius: 99px; background: var(--surface2); }
+#synchro i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+#synchro.attente i { background: var(--warn); }
+#synchro.erreur i { background: var(--danger); }
+@media (max-width: 859px) {
+  nav { left: 0; right: 0; bottom: 0; display: flex; border-top: 1px solid var(--line); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }
+  nav .logo { display: none; }
+  nav button { flex: 1; flex-direction: column; gap: 2px; font-size: 11px; padding: 6px 0; }
+}
+@media (min-width: 860px) {
+  nav { top: 0; bottom: 0; left: 0; width: 220px; border-right: 1px solid var(--line); padding: 20px 12px; display: flex; flex-direction: column; gap: 4px; }
+  nav .logo { display: flex; align-items: center; gap: 10px; padding: 0 10px 18px; font-size: 19px; }
+  nav .logo img { width: 34px; height: 34px; }
+  nav button { padding: 11px 12px; border-radius: 10px; }
+  nav button.actif { background: var(--surface2); }
+  #appli main { margin-left: 220px; padding: 28px 32px 60px; }
+  @media (min-width: 1240px) { #appli main { margin-left: max(220px, calc(50vw - 490px + 110px)); } }
+}
+
+/* cartes */
+.carte { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--ombre); }
+.carte + .carte, .bloc { margin-top: 14px; }
+.chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.chiffre { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; box-shadow: var(--ombre); }
+.chiffre small { display: block; color: var(--muted); font-size: 13px; }
+.chiffre b { display: block; font-size: 26px; font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.chiffre span { font-size: 13px; color: var(--muted); }
+.chiffre.accent { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.chiffre.accent small, .chiffre.accent span { color: inherit; opacity: .85; }
+.chiffre .btn { margin-top: 10px; padding: 8px 12px; font-size: 14px; background: rgba(255,255,255,.18); color: inherit; }
+@media (max-width: 559px) {
+  .chiffres { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chiffre { padding: 11px 10px; border-radius: 14px; }
+  .chiffre b { font-size: 21px; }
+  .chiffre span, .chiffre small { font-size: 12px; }
+  .chiffre .btn { padding: 7px 10px; font-size: 13px; }
+  .ligne { gap: 10px; padding: 11px 12px; }
+  .titre-liste .btn { padding: 9px 12px; font-size: 14px; }
+}
+.alerte { display: flex; gap: 10px; align-items: center; padding: 11px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 14%, var(--surface)); color: var(--text); font-size: 14px; margin-top: 12px; }
+.alerte b { color: var(--warn); }
+
+/* lignes de stock */
+.titre-liste { display: flex; align-items: center; gap: 8px; margin: 22px 0 8px; flex-wrap: wrap; }
+.titre-liste h2 { flex: 1; margin: 0; }
+.lignes { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: var(--ombre); }
+.ligne { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.ligne:first-child { border-top: 0; }
+.pastille { width: 26px; height: 26px; border-radius: 50%; flex: none; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.ligne .nom { flex: 1; min-width: 0; text-align: left; }
+.ligne .nom b { display: block; font-weight: 600; }
+.ligne .nom span { font-size: 13px; color: var(--muted); }
+.reste { text-align: center; min-width: 58px; }
+.reste b { display: block; font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+.reste span { font-size: 11px; color: var(--muted); }
+.reste.zero b { color: var(--danger); }
+.actions { display: flex; gap: 6px; }
+.actions .btn { padding: 9px 12px; font-size: 14px; }
+.epuise { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--danger); margin-left: 6px; }
+
+/* pas à pas */
+.pas { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.pas button { width: 44px; height: 44px; font-size: 22px; font-weight: 600; color: var(--accent); }
+.pas button:active { background: var(--surface2); }
+.pas input { width: 52px; border: 0; border-radius: 0; text-align: center; padding: 0; height: 44px; font-weight: 700; font-size: 18px; -moz-appearance: textfield; }
+.pas input::-webkit-inner-spin-button { display: none; }
+.ecart { min-width: 88px; text-align: right; font-size: 13px; }
+.ecart.vente { color: var(--accent); font-weight: 600; }
+.ecart.plus { color: var(--ok); font-weight: 600; }
+
+/* tableaux */
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 8px; border-bottom: 1px solid var(--line); }
+td.d, th.d { text-align: right; font-variant-numeric: tabular-nums; }
+tr.total td { font-weight: 700; border-bottom: 0; }
+.facture { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.facture:first-child { border-top: 0; }
+.facture .nom { flex: 1; }
+.badge { font-size: 12px; padding: 3px 8px; border-radius: 99px; background: var(--surface2); color: var(--muted); white-space: nowrap; }
+.badge.ok { background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: var(--ok); }
+.badge.barre { text-decoration: line-through; }
+
+/* historique */
+.jour-h { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 4px 6px; }
+.mvt { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 15px; }
+.mvt:first-child { border-top: 0; }
+.mvt .q { font-weight: 700; min-width: 44px; font-variant-numeric: tabular-nums; }
+.mvt .q.vente { color: var(--accent); }
+.mvt .q.depot { color: var(--ok); }
+.mvt .q.retour { color: var(--muted); }
+.mvt .nom { flex: 1; }
+.mvt .x { color: var(--muted); padding: 6px 8px; border-radius: 8px; }
+
+/* réglages */
+.grille2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 560px) { .grille2 { grid-template-columns: 1fr; } }
+.cond { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.cond:first-child { border-top: 0; }
+.cond span { flex: 1; }
+.rang { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* panneau */
+#voile { position: fixed; inset: 0; background: rgba(20, 12, 6, .45); z-index: 20; }
+#panneau { position: fixed; z-index: 21; background: var(--bg); overflow-y: auto; padding: 18px; }
+@media (max-width: 859px) { #panneau { left: 0; right: 0; bottom: 0; max-height: 92vh; border-radius: 20px 20px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); } }
+@media (min-width: 860px) { #panneau { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(620px, 92vw); max-height: 88vh; border-radius: 20px; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.3); } }
+#panneau .pied { display: flex; gap: 10px; margin-top: 18px; position: sticky; bottom: -18px; background: var(--bg); padding: 12px 0 4px; }
+#panneau .pied .btn { flex: 1; }
+.liste-choix .ligne { padding: 8px 4px; }
+.teintes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.teintes button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.teintes button.choisie { box-shadow: 0 0 0 3px var(--accent); }
+
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 90px; z-index: 30; background: #2b241f; color: #f5efe6; padding: 12px 16px; border-radius: 12px; display: flex; gap: 14px; align-items: center; box-shadow: 0 8px 30px rgba(0,0,0,.25); max-width: 92vw; font-size: 15px; }
+#toast button { color: #f2b27c; font-weight: 700; }
+@media (min-width: 860px) { #toast { bottom: 28px; left: calc(50% + 110px); } }
+.vide { text-align: center; padding: 30px 16px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<section id="accueil" class="cache">
+  <img class="marque" src="icone-192.png" alt="">
+  <h1>Dépôt-vente</h1>
+  <p>Le suivi des marque-pages déposés en boutique : stock, ventes, factures. Tout est rangé dans ton Google Drive, et le même suivi se retrouve sur l'ordinateur, sur le téléphone et dans son widget.</p>
+  <button class="btn principal large" data-a="connexion-google">Se connecter avec Google</button>
+  <button class="btn large" data-a="mode-local">Essayer sans compte (sur cet appareil seulement)</button>
+  <p class="etat petit" id="etat-accueil"></p>
+</section>
+
+<div id="appli" class="cache">
+  <nav>
+    <div class="logo serif"><img src="icone-192.png" alt="">Dépôt-vente</div>
+    <button data-vue="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v18l-5-4-5 4z"/></svg>Stock</button>
+    <button data-vue="point"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Faire le point</button>
+    <button data-vue="factures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Factures</button>
+    <button data-vue="historique"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historique</button>
+    <button data-vue="reglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Réglages</button>
+  </nav>
+  <main id="vue"></main>
+</div>
+
+<div id="voile" class="cache" data-a="fermer"></div>
+<div id="panneau" class="cache" role="dialog"></div>
+<div id="toast" class="cache"></div>
+<input type="file" id="fichier-excel" accept=".xlsx,.xls,.ods" class="cache">
+<input type="file" id="fichier-json" accept=".json,application/json" class="cache">
+
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>
+"use strict";
+// ======================================================================================
+//  Dépôt-vente : suivi des marque-pages déposés en boutique.
+//  Les données sont un seul fichier JSON (Drive : dossier « Dépôt-vente »). Chaque élément
+//  porte un identifiant et une date de modification (maj) : deux appareils qui ont écrit
+//  chacun de leur côté se fusionnent sans rien perdre (le widget du téléphone écrit aussi).
+// ======================================================================================
+
+const CLIENT_ID = "226538503933-m52jh9dg7ltjlckofbfork7a0qpjhv2d.apps.googleusercontent.com";
+const SCOPE_DRIVE = "https://www.googleapis.com/auth/drive.file";
+const SCOPE_MAIL = "https://www.googleapis.com/auth/gmail.send";
+const API = "https://www.googleapis.com/drive/v3/";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const URL_XLSX = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+const URL_JSPDF = "https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js";
+
+const TEINTES = {
+  noir: "#1f1b19", marron: "#6b4027", cognac: "#a15b2a", camel: "#c08a4e", naturel: "#d9b88c", beige: "#e3cfae",
+  carmin: "#8e1426", rouge: "#b3261e", bordeaux: "#5e1621", rose: "#d27d8e", orange: "#d06a2a", jaune: "#d8aa2c",
+  moutarde: "#b8902a", vert: "#3e6b3a", sapin: "#24453a", kaki: "#6b6b3a", bleu: "#2f5c8f", marine: "#1f2f4f",
+  turquoise: "#2a8a8a", violet: "#5e3a7a", gris: "#7d7873", blanc: "#f1ece4", or: "#c9a54a", argent: "#b9bcc0",
+};
+const teinteDe = (couleur) => TEINTES[sansAccent(couleur).toLowerCase().split(/\s+/)[0]] || "#a15b2a";
+
+// ---------- petits outils ------------------------------------------------------------------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sansAccent = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+const arrondi = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const euro = (n) => arrondi(n).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pluriel = (n, s, p) => `${n} ${n > 1 || n < -1 ? (p || s + "s") : s}`;
+function aujourdhui() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+const dateFr = (iso, court) => iso ? new Date(iso + "T12:00").toLocaleDateString("fr-FR", court ? { day: "numeric", month: "short" } : { day: "numeric", month: "long", year: "numeric" }) : "";
+function ajouterMois(iso, n) { const d = new Date(iso + "T12:00"); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10); }
+function ajouterJours(iso, n) { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+const lireLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const ecrireLocal = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+function chargerScript(url) {
+  return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = url; s.onload = ok; s.onerror = () => ko(new Error("pas de réseau pour " + url.split("/")[4])); document.head.append(s); });
+}
+
+// ---------- données ------------------------------------------------------------------------
+function vide() {
+  return {
+    format: "depot-vente", version: 1,
+    profil: { maj: 0, nom: "", adresse: "", telephone: "", email: "", siret: "", mention_tva: "TVA non applicable, art. 293 B du CGI",
+      paiement: "Paiement à réception de la facture, par virement.", iban: "" },
+    boutiques: {}, modeles: {}, mouvements: {}, factures: {}, compteurs: {},
+  };
+}
+let D = vide();
+const S = { vue: "stock", boutique: null, mode: null, distant: null, attente: false, syncEnCours: false, resync: false, erreur: "" };
+
+const actifs = (coll) => Object.values(coll).filter((x) => !x.supprime);
+const boutiques = () => actifs(D.boutiques).sort((a, b) => a.nom.localeCompare(b.nom));
+const modeles = () => actifs(D.modeles).sort((a, b) => a.nom.localeCompare(b.nom) || a.couleur.localeCompare(b.couleur));
+const mouvements = (bid) => actifs(D.mouvements).filter((m) => !bid || m.boutique === bid).sort((a, b) => a.date.localeCompare(b.date) || a.cree - b.cree);
+const factures = (bid) => actifs(D.factures).filter((f) => !bid || f.boutique === bid).sort((a, b) => b.numero.localeCompare(a.numero));
+const nomModele = (m) => m ? `${m.nom}${m.couleur ? " · " + m.couleur : ""}` : "Modèle supprimé";
+const boutique = () => D.boutiques[S.boutique];
+
+function condition(b, date) {
+  const cs = [...(b?.conditions || [])].sort((x, y) => x.depuis.localeCompare(y.depuis));
+  let c = cs[0] || null;
+  for (const x of cs) if (x.depuis <= date) c = x;
+  return c;
+}
+const texteCondition = (c) => !c ? "aucune condition" : c.type === "fixe" ? `${euro(c.montant)} reversés par pièce vendue` : `commission librairie ${String(c.taux).replace(".", ",")} %`;
+function partCreatrice(b, m, date) {
+  const c = condition(b, date);
+  if (!c) return arrondi(m.prix);
+  return c.type === "fixe" ? arrondi(c.montant) : arrondi(m.prix * (1 - c.taux / 100));
+}
+
+function ventesFacturees() {
+  const s = new Set();
+  for (const f of actifs(D.factures)) if (!f.annulee) for (const id of f.mouvements) s.add(id);
+  return s;
+}
+
+// état d'une boutique, modèle par modèle
+function etat(bid) {
+  const fact = ventesFacturees();
+  const parModele = {};
+  const t = { depose: 0, vendu: 0, reste: 0, ventes: 0, part: 0, aFacturer: 0, nonFact: 0, nonFactIds: [] };
+  for (const m of mouvements(bid)) {
+    const e = parModele[m.modele] ??= { depose: 0, vendu: 0, reste: 0, ventes: 0, part: 0, derniere: "" };
+    if (m.type === "depot") { e.depose += m.qte; t.depose += m.qte; }
+    else if (m.type === "retour") { e.depose -= m.qte; t.depose -= m.qte; }
+    else if (m.type === "vente") {
+      e.vendu += m.qte; t.vendu += m.qte; e.derniere = m.date;
+      e.ventes += m.qte * m.pu; e.part += m.qte * m.part; t.ventes += m.qte * m.pu; t.part += m.qte * m.part;
+      if (!fact.has(m.id)) { t.aFacturer += m.qte * m.part; t.nonFact += m.qte; t.nonFactIds.push(m.id); }
+    }
+  }
+  for (const e of Object.values(parModele)) { e.reste = e.depose - e.vendu; t.reste += e.reste; }
+  return { parModele, t };
+}
+
+// fusion de deux versions des données : chaque élément garde la version la plus récente
+function fusionner(a, b) {
+  if (!b || b.format !== "depot-vente") return a;
+  const r = { ...vide(), ...a };
+  r.profil = (b.profil?.maj || 0) > (a.profil?.maj || 0) ? b.profil : a.profil;
+  for (const k of ["boutiques", "modeles", "mouvements", "factures"]) {
+    r[k] = { ...(a[k] || {}) };
+    for (const [id, x] of Object.entries(b[k] || {})) if (!r[k][id] || (x.maj || 0) > (r[k][id].maj || 0)) r[k][id] = x;
+  }
+  r.compteurs = { ...(a.compteurs || {}) };
+  for (const [an, n] of Object.entries(b.compteurs || {})) r.compteurs[an] = Math.max(r.compteurs[an] || 0, n);
+  return r;
+}
+
+// empreinte des données : sert à savoir si le Drive a déjà tout ce qu'on a
+function signature(x) {
+  const t = [x.profil?.maj || 0];
+  for (const k of ["boutiques", "modeles", "mouvements", "factures"]) for (const [id, e] of Object.entries(x[k] || {}).sort()) t.push(k + id + ":" + (e.maj || 0));
+  for (const [an, n] of Object.entries(x.compteurs || {}).sort()) t.push(an + "=" + n);
+  return t.join("|");
+}
+
+// toute modification passe par ici : copie locale immédiate, puis envoi au Drive
+function modifier(fn) {
+  fn(D);
+  ecrireLocal("dv-donnees", JSON.stringify(D));
+  S.attente = true; ecrireLocal("dv-attente", "1");
+  rendre();
+  clearTimeout(modifier.t);
+  modifier.t = setTimeout(synchro, 1200);
+}
+const tampon = (x) => { x.maj = Date.now(); return x; };
+function ajouterMouvement(d, m) { const id = nid(); d.mouvements[id] = tampon({ id, cree: Date.now(), ...m }); return id; }
+
+// ---------- Google : connexion, Drive, Gmail ----------------------------------------------
+let jeton = null, jetonMail = null, clients = {};
+try { jeton = JSON.parse(lireLocal("dv-jeton")); } catch {}
+const valide = (j) => j && j.exp > Date.now() + 60000;
+
+function demanderJeton(scope, cle, invite) {
+  if (!window.google?.accounts?.oauth2) return Promise.reject(new Error("connexion Google indisponible (réseau ?)"));
+  clients[scope] ??= google.accounts.oauth2.initTokenClient({ client_id: CLIENT_ID, scope, callback: () => {} });
+  return new Promise((ok, ko) => {
+    clients[scope].callback = (r) => {
+      if (r.error) return ko(new Error(r.error));
+      const j = { t: r.access_token, exp: Date.now() + r.expires_in * 1000 };
+      if (cle) ecrireLocal(cle, JSON.stringify(j));
+      ok(j);
+    };
+    clients[scope].error_callback = (e) => ko(new Error(e.type === "popup_closed" ? "connexion annulée" : e.type));
+    clients[scope].requestAccessToken({ prompt: invite ? "select_account" : "", login_hint: lireLocal("dv-email") || undefined });
+  });
+}
+async function connecter(invite) { if (!valide(jeton)) jeton = await demanderJeton(SCOPE_DRIVE, "dv-jeton", invite); }
+
+async function api(chemin, opts = {}, brut = false, j = jeton) {
+  if (!valide(j)) throw new Error("reconnexion");
+  const r = await fetch(chemin.startsWith("http") ? chemin : API + chemin,
+    { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + j.t } });
+  if (r.status === 401) { if (j === jeton) { jeton = null; ecrireLocal("dv-jeton", null); } throw new Error("reconnexion"); }
+  if (!r.ok) throw new Error(`Google : ${r.status} ${(await r.text()).slice(0, 140)}`);
+  return brut ? r : r.json();
+}
+const q = (s) => encodeURIComponent(s);
+
+async function creerFichier(meta, contenu, type) {
+  const b = "dv" + nid();
+  const corps = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${type}\r\n\r\n`, contenu, `\r\n--${b}--`]);
+  return api(`${UPLOAD}?uploadType=multipart&fields=id,version,webViewLink`, { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${b}` }, body: corps });
+}
+async function chercher(cle, valeur) {
+  const r = await api(`files?fields=files(id,version,name)&q=${q(`appProperties has { key='depotVente' and value='${valeur}' } and trashed=false`)}`);
+  return r.files[0] || null;
+}
+async function dossier(valeur, nom, parent) {
+  const f = await chercher("depotVente", valeur);
+  if (f) return f.id;
+  const r = await api("files?fields=id", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: nom, mimeType: "application/vnd.google-apps.folder", appProperties: { depotVente: valeur }, ...(parent ? { parents: [parent] } : {}) }) });
+  return r.id;
+}
+// trouve (ou crée) le fichier de données dans le Drive
+async function relierDrive() {
+  const f = await chercher("depotVente", "donnees");
+  if (f) { S.distant = { id: f.id, version: null }; return; }
+  const dos = await dossier("dossier", "Dépôt-vente");
+  const r = await creerFichier({ name: "depot-vente.json", parents: [dos], appProperties: { depotVente: "donnees" } }, JSON.stringify(D), "application/json");
+  S.distant = { id: r.id, version: r.version };
+  S.attente = false;
+}
+
+async function synchro() {
+  if (S.mode !== "drive") return;
+  if (!valide(jeton)) { etatSynchro(); return; }
+  if (S.syncEnCours) { S.resync = true; return; }
+  S.syncEnCours = true; S.erreur = ""; etatSynchro("envoi");
+  try {
+    if (!S.distant) await relierDrive();
+    const meta = await api(`files/${S.distant.id}?fields=version`);
+    let distantes = null;
+    if (meta.version !== S.distant.version) {
+      distantes = await api(`files/${S.distant.id}?alt=media`);
+      const avant = JSON.stringify(D);
+      D = fusionner(D, distantes);
+      if (JSON.stringify(D) !== avant) { ecrireLocal("dv-donnees", JSON.stringify(D)); rendre(); }
+      S.distant.version = meta.version;
+      if (signature(D) !== signature(distantes)) S.attente = true;
+    }
+    if (S.attente) {
+      const r = await api(`${UPLOAD}/${S.distant.id}?uploadType=media&fields=version`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(D) });
+      S.distant.version = r.version;
+    }
+    S.attente = false; ecrireLocal("dv-attente", null);
+    ecrireLocal("dv-distant", JSON.stringify(S.distant));
+  } catch (e) {
+    S.erreur = e.message === "reconnexion" ? "" : e.message;
+  } finally {
+    S.syncEnCours = false; etatSynchro();
+    if (S.resync) { S.resync = false; synchro(); }
+  }
+}
+
+function etatSynchro(enCours) {
+  const el = $("#synchro");
+  if (!el) return;
+  let cls = "", txt = "Enregistré sur le Drive", action = "";
+  if (S.mode === "local") { cls = "attente"; txt = "Sur cet appareil seulement"; }
+  else if (enCours || S.syncEnCours) { cls = "attente"; txt = "Envoi…"; }
+  else if (S.erreur) { cls = "erreur"; txt = "Drive injoignable, gardé ici"; action = "synchro"; }
+  else if (!valide(jeton)) { cls = "attente"; txt = S.attente ? "Pas encore envoyé · se reconnecter" : "Se reconnecter au Drive"; action = "reconnexion"; }
+  else if (S.attente) { cls = "attente"; txt = "Pas encore envoyé"; action = "synchro"; }
+  el.className = cls; el.innerHTML = `<i></i>${esc(txt)}`;
+  el.dataset.a = action;
+}
+
+// ---------- démarrage ----------------------------------------------------------------------
+function demarrer() {
+  S.mode = lireLocal("dv-mode");
+  try { const l = JSON.parse(lireLocal("dv-donnees")); if (l?.format === "depot-vente") D = fusionner(vide(), l); } catch {}
+  S.attente = !!lireLocal("dv-attente");
+  try { S.distant = JSON.parse(lireLocal("dv-distant")); } catch {}
+  if (!S.mode) { $("#accueil").classList.remove("cache"); return; }
+  ouvrirAppli();
+}
+function ouvrirAppli() {
+  $("#accueil").classList.add("cache"); $("#appli").classList.remove("cache");
+  S.boutique = boutiques().find((b) => b.id === lireLocal("dv-boutique"))?.id || boutiques()[0]?.id || null;
+  rendre();
+  if (S.mode === "drive") synchro();
+}
+
+// ---------- rendu --------------------------------------------------------------------------
+const VUES = {};
+function rendre() {
+  if ($("#appli").classList.contains("cache")) return;
+  if (!D.boutiques[S.boutique] || D.boutiques[S.boutique].supprime) S.boutique = boutiques()[0]?.id || null;
+  $$("nav [data-vue]").forEach((b) => b.classList.toggle("actif", b.dataset.vue === S.vue));
+  const y = scrollY;
+  $("#vue").innerHTML = (VUES[S.vue] || VUES.stock)();
+  scrollTo(0, y);
+  etatSynchro();
+}
+
+function entete(titre, sous) {
+  const bs = boutiques();
+  const choix = bs.length > 1
+    ? `<select data-change="boutique" style="width:auto">${bs.map((b) => `<option value="${b.id}" ${b.id === S.boutique ? "selected" : ""}>${esc(b.nom)}</option>`).join("")}</select>`
+    : "";
+  return `<div class="entete"><h1>${esc(titre)}</h1>${choix}<button id="synchro"></button></div>${sous ? `<p class="muted" style="margin:-8px 0 14px">${sous}</p>` : ""}`;
+}
+
+function sansBoutique() {
+  return `<div class="carte vide"><h2>Bienvenue !</h2><p>Pour commencer, reprends ton fichier Excel de suivi (tout y est : modèles, dépôts, ventes), ou crée une boutique à la main.</p>
+    <div class="rang" style="justify-content:center"><button class="btn principal" data-a="importer">Reprendre mon fichier Excel</button>
+    <button class="btn" data-a="editer-boutique">Créer une boutique</button></div></div>`;
+}
+
+VUES.stock = () => {
+  const b = boutique();
+  if (!b) return entete("Stock") + sansBoutique();
+  const { parModele, t } = etat(b.id);
+  const ms = modeles().filter((m) => parModele[m.id] && (parModele[m.id].depose > 0 || parModele[m.id].vendu > 0));
+  ms.sort((x, y) => (parModele[y.id].reste > 0) - (parModele[x.id].reste > 0) || x.nom.localeCompare(y.nom) || x.couleur.localeCompare(y.couleur));
+  const epuises = ms.filter((m) => parModele[m.id].reste <= 0);
+  const c = condition(b, aujourdhui());
+  const prochain = b.dernier_point && b.rythme ? ajouterMois(b.dernier_point, b.rythme) : null;
+  let h = entete(b.nom, `${esc(texteCondition(c))}${b.dernier_point ? ` · dernier point le ${dateFr(b.dernier_point)}` : ""}`);
+  h += `<div class="chiffres">
+    <div class="chiffre"><small>En boutique</small><b>${t.reste}</b><span>${pluriel(t.reste, "marque-page")}</span></div>
+    <div class="chiffre"><small>Vendus en tout</small><b>${t.vendu}</b><span>sur ${t.depose} déposés · ${t.depose ? Math.round((t.vendu / t.depose) * 100) : 0} %</span></div>
+    <div class="chiffre accent"><small>À facturer</small><b>${euro(t.aFacturer)}</b><span>${pluriel(t.nonFact, "vente")} pas encore facturée${t.nonFact > 1 ? "s" : ""}</span>
+      ${t.nonFact ? `<br><button class="btn" data-a="aller" data-vue="factures">Facturer</button>` : ""}</div>
+  </div>`;
+  if (epuises.length) h += `<div class="alerte">⚑ <span><b>À réassortir :</b> ${epuises.map((m) => esc(nomModele(m))).join(", ")}</span></div>`;
+  if (prochain && prochain <= ajouterJours(aujourdhui(), 7)) h += `<div class="alerte">⏰ <span><b>Point prévu</b> ${prochain < aujourdhui() ? "depuis le" : "le"} ${dateFr(prochain)}.</span> <button class="lien" data-a="aller" data-vue="point">Faire le point</button></div>`;
+  h += `<div class="titre-liste"><h2>Modèles en boutique</h2>
+    <button class="btn" data-a="depot">＋ Déposer</button><button class="btn" data-a="fiche-pdf">Fiche de dépôt</button></div>`;
+  if (!ms.length) h += `<div class="carte vide">Rien n'est encore déposé ici. <button class="lien" data-a="depot">Faire un dépôt</button></div>`;
+  else h += `<div class="lignes">${ms.map((m) => {
+    const e = parModele[m.id];
+    return `<div class="ligne">
+      <span class="pastille" style="background:${esc(m.teinte)}"></span>
+      <button class="nom" data-a="detail" data-id="${m.id}"><b>${esc(m.nom)}${e.reste <= 0 ? `<span class="epuise">épuisé</span>` : ""}</b><span>${esc(m.couleur)} · ${euro(m.prix)} · ${e.depose} déposés, ${e.vendu} vendus</span></button>
+      <div class="reste ${e.reste <= 0 ? "zero" : ""}"><b>${e.reste}</b><span>en boutique</span></div>
+      <div class="actions"><button class="btn" data-a="vendu" data-id="${m.id}" ${e.reste <= 0 ? "disabled" : ""} title="Un marque-page vendu">−1 vendu</button></div>
+    </div>`;
+  }).join("")}</div>`;
+  return h;
+};
+
+VUES.point = () => {
+  const b = boutique();
+  if (!b) return entete("Faire le point") + sansBoutique();
+  const { parModele } = etat(b.id);
+  const ms = modeles().filter((m) => parModele[m.id]?.depose > 0);
+  S.compte ??= {};
+  let h = entete("Faire le point", "Compte ce qui reste sur le présentoir : l'appli en déduit les ventes. Les chiffres de départ sont ceux attendus.");
+  if (!ms.length) return h + `<div class="carte vide">Aucun modèle déposé dans cette boutique.</div>`;
+  let ventes = 0, plus = 0;
+  h += `<div class="lignes">${ms.map((m) => {
+    const attendu = parModele[m.id].reste;
+    const compte = S.compte[m.id] ?? attendu;
+    const d = compte - attendu;
+    if (d < 0) ventes -= d; else plus += d;
+    return `<div class="ligne">
+      <span class="pastille" style="background:${esc(m.teinte)}"></span>
+      <div class="nom"><b>${esc(m.nom)}</b><span>${esc(m.couleur)} · attendu : ${attendu}</span>
+        ${d ? `<span class="ecart ${d < 0 ? "vente" : "plus"}" style="display:block;text-align:left">${d < 0 ? pluriel(-d, "vendu") : `+${d} en trop`}</span>` : ""}</div>
+      <div class="pas"><button data-a="compte" data-id="${m.id}" data-d="-1" aria-label="moins">−</button><input type="number" inputmode="numeric" min="0" value="${compte}" data-change="compte" data-id="${m.id}"><button data-a="compte" data-id="${m.id}" data-d="1" aria-label="plus">+</button></div>
+    </div>`;
+  }).join("")}</div>
+  <div class="carte bloc"><div class="grille2"><div><label>Date du point</label><input type="date" id="date-point" value="${S.datePoint || aujourdhui()}" data-change="date-point"></div>
+    <div style="align-self:end;padding-top:10px">${ventes ? `<b>${pluriel(ventes, "vente")}</b> à enregistrer` : "Aucune vente depuis le dernier point"}${plus ? `<br><span class="muted petit">${pluriel(plus, "pièce")} en plus : ajoutée${plus > 1 ? "s" : ""} au dépôt</span>` : ""}</div></div>
+    <div class="rang"><button class="btn principal" data-a="valider-point">Valider le point</button><button class="btn" data-a="raz-point">Remettre les chiffres attendus</button></div></div>`;
+  return h;
+};
+
+VUES.factures = () => {
+  const b = boutique();
+  if (!b) return entete("Factures") + sansBoutique();
+  const { t } = etat(b.id);
+  let h = entete("Factures", `${esc(b.nom)}${b.email_compta ? ` · envoi à ${esc(b.email_compta)}` : ""}`);
+  const lignes = lignesFacture(t.nonFactIds);
+  h += `<div class="carte"><h2>À facturer maintenant</h2>`;
+  if (!lignes.length) h += `<p class="muted">Toutes les ventes enregistrées sont déjà facturées.</p>`;
+  else h += `<table><tr><th>Modèle</th><th class="d">Qté</th><th class="d">Prix unitaire</th><th class="d">Total</th></tr>
+    ${lignes.map((l) => `<tr><td>${esc(l.libelle)}</td><td class="d">${l.qte}</td><td class="d">${euro(l.pu)}</td><td class="d">${euro(l.total)}</td></tr>`).join("")}
+    <tr class="total"><td>Total</td><td class="d">${t.nonFact}</td><td></td><td class="d">${euro(t.aFacturer)}</td></tr></table>
+    <div class="rang"><button class="btn principal" data-a="creer-facture">Créer la facture</button></div>`;
+  h += `</div>`;
+  const fs = factures(b.id);
+  h += `<div class="titre-liste"><h2>Factures émises</h2></div>`;
+  h += fs.length ? `<div class="lignes">${fs.map((f) => `<div class="facture">
+      <div class="nom"><b>${esc(f.numero)}</b> <span class="muted">· ${dateFr(f.date)}</span><br><span class="muted petit">${pluriel(f.lignes.reduce((s, l) => s + l.qte, 0), "marque-page")} · ${euro(f.total)}</span></div>
+      ${f.annulee ? `<span class="badge barre">annulée</span>` : f.envois?.length ? `<span class="badge ok">envoyée le ${dateFr(f.envois.at(-1).le.slice(0, 10), true)}</span>` : `<span class="badge">pas envoyée</span>`}
+      <button class="btn" data-a="voir-facture" data-id="${f.id}">Ouvrir</button></div>`).join("")}</div>`
+    : `<div class="carte vide">Aucune facture pour l'instant.</div>`;
+  return h;
+};
+
+VUES.historique = () => {
+  const b = boutique();
+  if (!b) return entete("Historique") + sansBoutique();
+  const fact = ventesFacturees();
+  const ms = mouvements(b.id).reverse();
+  let h = entete("Historique", "Tout ce qui a été enregistré. Une erreur ? La croix l'efface (sauf une vente déjà facturée).");
+  if (!ms.length) return h + `<div class="carte vide">Rien pour l'instant.</div>`;
+  let jour = "";
+  const libs = { depot: "déposé", vente: "vendu", retour: "repris" };
+  for (const m of ms) {
+    if (m.date !== jour) { if (jour) h += `</div>`; jour = m.date; h += `<div class="jour-h">${dateFr(jour)}</div><div class="lignes">`; }
+    const mo = D.modeles[m.modele];
+    h += `<div class="mvt"><span class="pastille" style="width:16px;height:16px;background:${esc(mo?.teinte || "#999")}"></span>
+      <span class="q ${m.type}">${m.type === "vente" ? "−" : m.type === "depot" ? "+" : "↩"}${m.qte}</span>
+      <span class="nom">${esc(nomModele(mo))} <span class="muted petit">${libs[m.type]}${m.type === "vente" ? ` · ${euro(m.part)} pour toi` : ""}${m.note ? " · " + esc(m.note) : ""}</span></span>
+      ${fact.has(m.id) ? `<span class="badge">facturé</span>` : `<button class="x" data-a="effacer-mvt" data-id="${m.id}" title="Effacer">✕</button>`}</div>`;
+  }
+  return h + `</div>`;
+};
+
+VUES.reglages = () => {
+  const p = D.profil;
+  let h = entete("Réglages");
+  h += `<div class="carte"><h2>Toi (sur les factures)</h2>
+    <div class="grille2">
+      <div><label>Nom / atelier</label><input data-profil="nom" value="${esc(p.nom)}"></div>
+      <div><label>SIRET</label><input data-profil="siret" value="${esc(p.siret)}" placeholder="en cours d'attribution"></div>
+      <div><label>Téléphone</label><input data-profil="telephone" value="${esc(p.telephone)}"></div>
+      <div><label>E-mail</label><input data-profil="email" type="email" value="${esc(p.email)}"></div>
+    </div>
+    <label>Adresse (obligatoire sur une facture)</label><textarea data-profil="adresse" rows="2">${esc(p.adresse)}</textarea>
+    <label>Mention TVA</label><input data-profil="mention_tva" value="${esc(p.mention_tva)}">
+    <label>Conditions de paiement</label><input data-profil="paiement" value="${esc(p.paiement)}">
+    <label>IBAN (facultatif, imprimé sur la facture)</label><input data-profil="iban" value="${esc(p.iban)}">
+  </div>`;
+  h += `<div class="carte"><div class="titre-liste" style="margin-top:0"><h2>Boutiques</h2><button class="btn" data-a="editer-boutique">＋ Boutique</button></div>
+    ${boutiques().map((b) => `<div class="cond"><span><b>${esc(b.nom)}</b><br><span class="muted petit">${esc(texteCondition(condition(b, aujourdhui())))}${b.email_compta ? " · " + esc(b.email_compta) : ""}</span></span><button class="btn" data-a="editer-boutique" data-id="${b.id}">Modifier</button></div>`).join("") || `<p class="muted">Aucune boutique.</p>`}
+  </div>`;
+  h += `<div class="carte"><div class="titre-liste" style="margin-top:0"><h2>Modèles</h2><button class="btn" data-a="editer-modele">＋ Modèle</button></div>
+    ${modeles().map((m) => `<div class="cond"><span class="pastille" style="background:${esc(m.teinte)}"></span><span>${esc(m.nom)} <span class="muted">· ${esc(m.couleur)} · ${euro(m.prix)}</span></span><button class="btn" data-a="editer-modele" data-id="${m.id}">Modifier</button></div>`).join("") || `<p class="muted">Aucun modèle.</p>`}
+  </div>`;
+  h += `<div class="carte"><h2>Données</h2>
+    <p class="muted petit">${S.mode === "drive" ? `Rangées dans ton Google Drive, dossier « Dépôt-vente ».` : `Gardées sur cet appareil seulement. Connecte-toi à Google pour les retrouver partout.`}</p>
+    <div class="rang">
+      ${S.mode === "local" ? `<button class="btn principal" data-a="connexion-google">Se connecter avec Google</button>` : ""}
+      <button class="btn" data-a="importer">Reprendre un fichier Excel</button>
+      <button class="btn" data-a="exporter">Télécharger une sauvegarde</button>
+      <button class="btn" data-a="restaurer">Restaurer une sauvegarde</button>
+      ${S.mode === "drive" ? `<button class="btn danger" data-a="deconnexion">Se déconnecter</button>` : ""}
+    </div>
+    <label>Apparence</label><select data-change="theme" style="width:auto">${[["", "Comme le système"], ["light", "Clair"], ["dark", "Sombre"]].map(([v, l]) => `<option value="${v}" ${(lireLocal("dv-theme") || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+  </div>`;
+  return h;
+};
+
+// ---------- panneaux -----------------------------------------------------------------------
+function panneau(html) { $("#panneau").innerHTML = html; $("#panneau").classList.remove("cache"); $("#voile").classList.remove("cache"); $("#panneau").scrollTop = 0; }
+function fermer() { $("#panneau").classList.add("cache"); $("#voile").classList.add("cache"); }
+
+let toastT;
+function toast(msg, annuler) {
+  const t = $("#toast");
+  t.innerHTML = `<span>${esc(msg)}</span>${annuler ? `<button data-a="annuler-toast">Annuler</button>` : ""}`;
+  t.classList.remove("cache"); toast.annuler = annuler;
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("cache"), annuler ? 6000 : 3500);
+}
+
+function panneauDepot() {
+  const b = boutique();
+  const { parModele } = etat(b.id);
+  S.depot ??= { sens: "depot", q: {}, date: aujourdhui() };
+  const dep = S.depot;
+  panneau(`<h2>${dep.sens === "depot" ? "Déposer des marque-pages" : "Reprendre des marque-pages"}</h2>
+    <p class="muted petit">${esc(b.nom)} · indique les quantités ${dep.sens === "depot" ? "apportées" : "que tu ramènes à l'atelier"}.</p>
+    <div class="rang" style="margin:0 0 6px"><button class="btn ${dep.sens === "depot" ? "principal" : ""}" data-a="sens" data-s="depot">Déposer</button><button class="btn ${dep.sens === "retour" ? "principal" : ""}" data-a="sens" data-s="retour">Reprendre</button></div>
+    <div class="liste-choix">${modeles().map((m) => `<div class="ligne">
+      <span class="pastille" style="background:${esc(m.teinte)}"></span>
+      <div class="nom"><b>${esc(m.nom)}</b><span>${esc(m.couleur)} · en boutique : ${parModele[m.id]?.reste || 0}</span></div>
+      <div class="pas"><button data-a="qdep" data-id="${m.id}" data-d="-1">−</button><input type="number" inputmode="numeric" min="0" value="${dep.q[m.id] || 0}" data-change="qdep" data-id="${m.id}"><button data-a="qdep" data-id="${m.id}" data-d="1">+</button></div>
+    </div>`).join("")}</div>
+    <button class="lien" data-a="editer-modele" data-retour="depot" style="margin-top:10px">＋ Nouveau modèle</button>
+    <label>Date</label><input type="date" value="${dep.date}" data-change="date-depot">
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="valider-depot">Enregistrer</button></div>`);
+}
+
+function panneauModele(id, retour) {
+  const m = D.modeles[id] || { nom: "", couleur: "", prix: modeles()[0]?.prix || 14.9, teinte: "" };
+  panneau(`<h2>${id ? "Modifier le modèle" : "Nouveau modèle"}</h2>
+    <div class="grille2"><div><label>Nom</label><input id="m-nom" value="${esc(m.nom)}" placeholder="Encore un chapitre"></div>
+    <div><label>Couleur du cuir</label><input id="m-couleur" value="${esc(m.couleur)}" placeholder="carmin" list="couleurs"></div></div>
+    <datalist id="couleurs">${Object.keys(TEINTES).map((c) => `<option value="${c}">`).join("")}</datalist>
+    <label>Prix de vente conseillé (€)</label><input id="m-prix" type="number" step="0.01" min="0" value="${m.prix}">
+    <label>Pastille</label><div class="teintes">${[...new Set(Object.values(TEINTES))].map((t) => `<button data-a="teinte" data-t="${t}" style="background:${t}" class="${m.teinte === t ? "choisie" : ""}"></button>`).join("")}</div>
+    <input type="hidden" id="m-teinte" value="${esc(m.teinte)}">
+    <div class="pied">${id ? `<button class="btn danger" data-a="supprimer-modele" data-id="${id}">Retirer</button>` : ""}<button class="btn" data-a="${retour ? "depot" : "fermer"}">Annuler</button><button class="btn principal" data-a="valider-modele" data-id="${id || ""}" data-retour="${retour || ""}">Enregistrer</button></div>`);
+}
+
+function panneauBoutique(id) {
+  const b = D.boutiques[id] || { nom: "", adresse: "", email_compta: "", materiel: "", rythme: 3, conditions: [] };
+  S.conds = structuredClone(b.conditions || []);
+  const dessiner = () => S.conds.sort((x, y) => x.depuis.localeCompare(y.depuis)).map((c, i) => `<div class="cond"><span>Depuis le ${dateFr(c.depuis)} : ${esc(texteCondition(c))}</span><button class="x" data-a="suppr-cond" data-i="${i}">✕</button></div>`).join("") || `<p class="muted petit">Aucune : la totalité du prix te revient.</p>`;
+  panneau(`<h2>${id ? "Modifier la boutique" : "Nouvelle boutique"}</h2>
+    <label>Nom</label><input id="b-nom" value="${esc(b.nom)}" placeholder="Librairie …">
+    <label>Adresse (pour les factures)</label><textarea id="b-adresse" rows="2">${esc(b.adresse)}</textarea>
+    <label>E-mail où envoyer les factures (comptabilité)</label><input id="b-email" type="email" value="${esc(b.email_compta)}">
+    <div class="grille2"><div><label>Matériel laissé</label><input id="b-materiel" value="${esc(b.materiel)}"></div>
+    <div><label>Faire le point tous les … mois</label><input id="b-rythme" type="number" min="0" value="${b.rythme || ""}"></div></div>
+    <h3 style="margin-top:18px">Conditions</h3><div id="conds">${dessiner()}</div>
+    <div class="grille2" style="grid-template-columns:1fr 1fr 1fr;align-items:end">
+      <div><label>À partir du</label><input type="date" id="c-depuis" value="${aujourdhui()}"></div>
+      <div><label>Type</label><select id="c-type"><option value="commission">Commission (%)</option><option value="fixe">Montant fixe reversé (€)</option></select></div>
+      <div><label>Valeur</label><input id="c-val" type="number" step="0.01" min="0" placeholder="30"></div>
+    </div>
+    <button class="btn" data-a="ajout-cond" style="margin-top:8px">＋ Ajouter cette condition</button>
+    <div class="pied">${id && boutiques().length > 1 ? `<button class="btn danger" data-a="supprimer-boutique" data-id="${id}">Retirer</button>` : ""}<button class="btn" data-a="fermer">Annuler</button><button class="btn principal" data-a="valider-boutique" data-id="${id || ""}">Enregistrer</button></div>`);
+  panneauBoutique.redessiner = () => { $("#conds").innerHTML = dessiner(); };
+}
+
+function panneauDetail(id) {
+  const m = D.modeles[id], b = boutique();
+  const e = etat(b.id).parModele[id] || {};
+  const ms = mouvements(b.id).filter((x) => x.modele === id).reverse();
+  panneau(`<div style="display:flex;gap:12px;align-items:center"><span class="pastille" style="width:40px;height:40px;background:${esc(m.teinte)}"></span><div><h2 style="margin:0">${esc(m.nom)}</h2><span class="muted">${esc(m.couleur)} · ${euro(m.prix)}</span></div></div>
+    <div class="chiffres" style="margin-top:14px"><div class="chiffre"><small>En boutique</small><b>${e.reste ?? 0}</b></div><div class="chiffre"><small>Vendus</small><b>${e.vendu ?? 0}</b></div><div class="chiffre"><small>Pour toi</small><b>${euro(e.part || 0)}</b></div></div>
+    <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""}>−1 vendu</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
+    <h3 style="margin-top:18px">Mouvements</h3>
+    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.note ? esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
+}
+
+// ---------- factures -------------------------------------------------------------------------
+function lignesFacture(ids) {
+  const g = {};
+  for (const id of ids) {
+    const v = D.mouvements[id], m = D.modeles[v.modele];
+    const cle = `${v.modele}|${v.part}`;
+    g[cle] ??= { modele: v.modele, libelle: `Marque-page en cuir « ${m?.nom || "?"} »${m?.couleur ? " – " + m.couleur : ""}`, qte: 0, pu: v.part, total: 0 };
+    g[cle].qte += v.qte; g[cle].total = arrondi(g[cle].qte * g[cle].pu);
+  }
+  return Object.values(g).sort((a, b) => a.libelle.localeCompare(b.libelle));
+}
+
+function panneauCreerFacture() {
+  const b = boutique(), p = D.profil;
+  const manque = [!p.nom && "ton nom", !p.adresse && "ton adresse", !b.adresse && "l'adresse de la boutique"].filter(Boolean);
+  const { t } = etat(b.id);
+  panneau(`<h2>Nouvelle facture</h2>
+    <p class="muted">${esc(b.nom)} · ${pluriel(t.nonFact, "marque-page")} vendu${t.nonFact > 1 ? "s" : ""} · <b>${euro(t.aFacturer)}</b></p>
+    ${manque.length ? `<div class="alerte">⚠ <span>Il manque ${manque.join(", ")} (obligatoire sur une facture). <button class="lien" data-a="aller" data-vue="reglages">Compléter dans les réglages</button></span></div>` : ""}
+    ${!p.siret ? `<p class="muted petit">Pas encore de SIRET : la facture portera « SIRET en cours d'attribution ».</p>` : ""}
+    <div class="grille2"><div><label>Date de la facture</label><input type="date" id="f-date" value="${aujourdhui()}"></div>
+    <div><label>Numéro</label><input id="f-num" value="${esc(prochainNumero(aujourdhui()))}" disabled></div></div>
+    <div class="pied"><button class="btn" data-a="fermer">Annuler</button><button class="btn principal" data-a="valider-facture">Créer la facture</button></div>`);
+}
+const prochainNumero = (date) => `F${date.slice(0, 4)}-${String((D.compteurs[date.slice(0, 4)] || 0) + 1).padStart(3, "0")}`;
+
+async function creerFacture() {
+  const b = boutique(), date = $("#f-date").value || aujourdhui(), an = date.slice(0, 4);
+  // avant de prendre un numéro, on récupère la dernière version du Drive
+  if (S.mode === "drive" && valide(jeton)) { await synchro(); }
+  const { t } = etat(b.id);
+  if (!t.nonFactIds.length) { fermer(); return; }
+  const lignes = lignesFacture(t.nonFactIds);
+  const datesV = t.nonFactIds.map((id) => D.mouvements[id].date).sort();
+  let id;
+  modifier((d) => {
+    d.compteurs[an] = (d.compteurs[an] || 0) + 1;
+    id = nid();
+    d.factures[id] = tampon({
+      id, numero: `F${an}-${String(d.compteurs[an]).padStart(3, "0")}`, date, boutique: b.id,
+      mouvements: [...t.nonFactIds], lignes, total: arrondi(lignes.reduce((s, l) => s + l.total, 0)),
+      periode: [datesV[0], datesV.at(-1)],
+      emetteur: { ...d.profil }, client: { nom: b.nom, adresse: b.adresse }, envois: [],
+    });
+  });
+  panneauFacture(id);
+  if (S.mode === "drive") rangerPdf(id).catch(() => {});
+}
+
+function panneauFacture(id) {
+  const f = D.factures[id], b = D.boutiques[f.boutique];
+  const dest = f.envois?.at(-1)?.a || b?.email_compta || "";
+  panneau(`<h2>Facture ${esc(f.numero)}</h2>
+    <p class="muted">${dateFr(f.date)} · ${esc(f.client.nom)}${f.annulee ? " · <b>annulée</b>" : ""}</p>
+    <table><tr><th>Désignation</th><th class="d">Qté</th><th class="d">Total</th></tr>
+      ${f.lignes.map((l) => `<tr><td>${esc(l.libelle)}<br><span class="muted petit">${euro(l.pu)} l'unité</span></td><td class="d">${l.qte}</td><td class="d">${euro(l.total)}</td></tr>`).join("")}
+      <tr class="total"><td>Total à payer</td><td></td><td class="d">${euro(f.total)}</td></tr></table>
+    ${f.envois?.length ? `<p class="muted petit">Envoyée : ${f.envois.map((e) => `${esc(e.a)} le ${dateFr(e.le.slice(0, 10))}`).join(" ; ")}</p>` : ""}
+    ${f.annulee ? "" : `<label>Envoyer à</label><input id="f-dest" type="email" value="${esc(dest)}" placeholder="compta@…">
+    <label>Message</label><textarea id="f-msg" rows="4">${esc(messageFacture(f))}</textarea>`}
+    <div class="rang">
+      ${f.annulee ? "" : `<button class="btn principal" data-a="envoyer-facture" data-id="${id}">Envoyer par e-mail</button>`}
+      <button class="btn" data-a="pdf-facture" data-id="${id}">Télécharger le PDF</button>
+      ${f.annulee || f.envois?.length ? "" : `<button class="btn danger" data-a="annuler-facture" data-id="${id}">Annuler cette facture</button>`}
+    </div>
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
+}
+function messageFacture(f) {
+  return `Bonjour,\n\nVeuillez trouver ci-joint la facture ${f.numero} du ${dateFr(f.date)}, d'un montant de ${euro(f.total)}, pour les marque-pages vendus en dépôt-vente.\n\nBien cordialement,\n${f.emetteur.nom || ""}`;
+}
+
+// ---------- PDF ------------------------------------------------------------------------------
+const pdfTxt = (s) => String(s ?? "").replace(/[  ]/g, " ").replace(/[’‘]/g, "'").replace(/«\s?/g, '"').replace(/\s?»/g, '"').replace(/[–—]/g, "-");
+const pdfEuro = (n) => arrondi(n).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " €";
+async function nouveauPdf() {
+  if (!window.jspdf) await chargerScript(URL_JSPDF);
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+  const T = (s, x, y, o) => doc.text(pdfTxt(s), x, y, o);
+  return { doc, T };
+}
+const CUIR = [154, 86, 41], ENCRE = [43, 36, 31], GRIS = [133, 118, 106];
+
+async function pdfFacture(f) {
+  const { doc, T } = await nouveauPdf();
+  const e = f.emetteur;
+  doc.setFillColor(...CUIR); doc.rect(0, 0, 210, 6, "F");
+  doc.setTextColor(...ENCRE); doc.setFont("helvetica", "bold"); doc.setFontSize(15); T(e.nom || "", 18, 24);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...GRIS);
+  let y = 30;
+  for (const l of [...(e.adresse || "").split("\n"), e.telephone && "Tél. " + e.telephone, e.email, e.siret ? "SIRET " + e.siret : "SIRET en cours d'attribution"].filter(Boolean)) { T(l, 18, y); y += 4.6; }
+  doc.setTextColor(...CUIR); doc.setFont("helvetica", "bold"); doc.setFontSize(24); T("FACTURE", 192, 26, { align: "right" });
+  doc.setTextColor(...ENCRE); doc.setFontSize(10); doc.setFont("helvetica", "normal");
+  T(`N° ${f.numero}`, 192, 33, { align: "right" }); T(`Date : ${dateFr(f.date)}`, 192, 38, { align: "right" });
+  T(`Échéance : ${dateFr(f.date)}`, 192, 43, { align: "right" });
+  y = Math.max(y, 50) + 6;
+  doc.setDrawColor(...CUIR); doc.setLineWidth(.3); doc.roundedRect(110, y, 82, 30, 2, 2);
+  doc.setFontSize(8.5); doc.setTextColor(...GRIS); T("FACTURÉ À", 115, y + 6);
+  doc.setFontSize(10.5); doc.setTextColor(...ENCRE); doc.setFont("helvetica", "bold"); T(f.client.nom, 115, y + 12);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  (f.client.adresse || "").split("\n").slice(0, 3).forEach((l, i) => T(l, 115, y + 17.5 + i * 4.6));
+  y += 42;
+  doc.setFontSize(10); T(`Objet : dépôt-vente de marque-pages en cuir, ventes du ${dateFr(f.periode[0])} au ${dateFr(f.periode[1])}.`, 18, y);
+  y += 8;
+  doc.setFillColor(239, 230, 216); doc.rect(18, y, 174, 8, "F");
+  doc.setFont("helvetica", "bold"); doc.setFontSize(9);
+  T("Désignation", 21, y + 5.4); T("Qté", 128, y + 5.4, { align: "right" }); T("Prix unitaire", 160, y + 5.4, { align: "right" }); T("Total", 189, y + 5.4, { align: "right" });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); y += 8;
+  for (const l of f.lignes) {
+    y += 7; T(l.libelle, 21, y); T(String(l.qte), 128, y, { align: "right" }); T(pdfEuro(l.pu), 160, y, { align: "right" }); T(pdfEuro(l.total), 189, y, { align: "right" });
+    doc.setDrawColor(228, 216, 198); doc.line(18, y + 3, 192, y + 3);
+  }
+  y += 12;
+  doc.setFillColor(...CUIR); doc.rect(120, y - 6, 72, 11, "F");
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+  T("Total à payer", 124, y + 1.2); T(pdfEuro(f.total), 189, y + 1.2, { align: "right" });
+  doc.setTextColor(...ENCRE); doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
+  y += 16;
+  const notes = [e.mention_tva, e.paiement, e.iban && "IBAN : " + e.iban,
+    "Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalités au taux de 3 fois le taux d'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement (art. L441-10 du Code de commerce)."].filter(Boolean);
+  for (const n of notes) { const ls = doc.splitTextToSize(pdfTxt(n), 174); doc.text(ls, 18, y); y += ls.length * 4.6 + 1.5; }
+  doc.setFontSize(8); doc.setTextColor(...GRIS);
+  T(`${e.nom || ""}${e.siret ? " · SIRET " + e.siret : ""} · ${e.mention_tva || ""}`, 105, 287, { align: "center" });
+  return doc;
+}
+
+async function pdfFiche(b) {
+  const { doc, T } = await nouveauPdf();
+  const p = D.profil, { parModele, t } = etat(b.id), c = condition(b, aujourdhui());
+  doc.setFillColor(...CUIR); doc.rect(0, 0, 210, 6, "F");
+  doc.setTextColor(...ENCRE); doc.setFont("helvetica", "bold"); doc.setFontSize(16); T("Fiche de dépôt-vente : marque-pages", 18, 22);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...GRIS); T(`État au ${dateFr(aujourdhui())}`, 18, 28);
+  doc.setTextColor(...ENCRE); doc.setFontSize(9.5);
+  let y = 38;
+  const bloc = (x, titre, lignes) => { doc.setFont("helvetica", "bold"); T(titre, x, y); doc.setFont("helvetica", "normal"); lignes.filter(Boolean).forEach((l, i) => T(l, x, y + 5.5 + i * 4.8)); };
+  bloc(18, "CRÉATRICE", [p.nom, p.telephone, p.email, p.siret ? "SIRET " + p.siret : "SIRET en cours d'attribution", p.mention_tva]);
+  bloc(110, "BOUTIQUE & CONDITIONS", [b.nom, texteCondition(c), b.materiel && "Matériel laissé : " + b.materiel, b.rythme && `Point tous les ${b.rythme} mois`]);
+  y += 34;
+  const cols = [["Modèle", 21, "left"], ["Prix", 92, "right"], ["Déposés", 110, "right"], ["En boutique", 132, "right"], ["Vendus", 148, "right"], ["Ventes", 168, "right"], ["Pour moi", 189, "right"]];
+  doc.setFillColor(239, 230, 216); doc.rect(18, y, 174, 8, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+  for (const [l, x, a] of cols) T(l, x, y + 5.4, { align: a });
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); y += 8;
+  for (const m of modeles().filter((m) => parModele[m.id]?.depose > 0 || parModele[m.id]?.vendu > 0)) {
+    const e = parModele[m.id]; y += 6.5;
+    const v = [nomModele(m), pdfEuro(m.prix), e.depose, e.reste, e.vendu, pdfEuro(e.ventes), pdfEuro(e.part)];
+    cols.forEach(([, x, a], i) => T(String(v[i]), x, y, { align: a }));
+    doc.setDrawColor(228, 216, 198); doc.line(18, y + 2.6, 192, y + 2.6);
+  }
+  y += 8; doc.setFont("helvetica", "bold");
+  [["Total", 21, "left"], [t.depose, 110], [t.reste, 132], [t.vendu, 148], [pdfEuro(t.ventes), 168], [pdfEuro(t.part), 189]].forEach(([v, x, a]) => T(String(v), x, y, { align: a || "right" }));
+  doc.setFont("helvetica", "normal"); y += 8;
+  T(`Dont déjà facturé : ${pdfEuro(t.part - t.aFacturer)}  ·  reste à facturer : ${pdfEuro(t.aFacturer)}`, 18, y);
+  y += 12;
+  const rappel = doc.splitTextToSize(pdfTxt("Les marque-pages confiés restent la propriété de la créatrice jusqu'à leur vente. Lors du prochain passage en boutique, on fait le point ensemble sur le stock restant et une facture est établie pour le montant correspondant aux ventes réalisées."), 174);
+  doc.setTextColor(...GRIS); doc.text(rappel, 18, y); y += rappel.length * 4.6 + 12;
+  doc.setTextColor(...ENCRE);
+  T("Pour la créatrice (signature) :", 18, y); T("Pour la boutique (signature / tampon) :", 110, y);
+  T("Date :", 18, y + 26); T("Date :", 110, y + 26);
+  return doc;
+}
+
+const nomFichierFacture = (f) => `Facture-${f.numero}.pdf`;
+async function telecharger(doc, nom) { doc.save(nom); }
+
+async function rangerPdf(id) {
+  const f = D.factures[id];
+  if (!valide(jeton) || f.pdf) return;
+  const doc = await pdfFacture(f);
+  const racine = await dossier("dossier", "Dépôt-vente");
+  const dos = await dossier("factures", "Factures", racine);
+  const r = await creerFichier({ name: nomFichierFacture(f), parents: [dos], appProperties: { depotVente: "facture-" + f.numero } }, doc.output("blob"), "application/pdf");
+  modifier((d) => { tampon(d.factures[id]).pdf = r.id; });
+}
+
+const b64 = (octets) => { let s = ""; const u = new Uint8Array(octets); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const b64texte = (t) => b64(new TextEncoder().encode(t));
+async function envoyerFacture(id) {
+  const f = D.factures[id];
+  const a = $("#f-dest").value.trim(), msg = $("#f-msg").value;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) { toast("Adresse e-mail à vérifier"); return; }
+  const bouton = $('[data-a="envoyer-facture"]'); bouton.disabled = true; bouton.textContent = "Envoi…";
+  try {
+    if (!valide(jetonMail)) jetonMail = await demanderJeton(SCOPE_MAIL, null);
+    const doc = await pdfFacture(f);
+    const pdf = doc.output("datauristring").split(",")[1];
+    const bd = "dv" + nid();
+    const sujet = `Facture ${f.numero} - ${f.emetteur.nom || "dépôt-vente"}`;
+    const mime = [`To: ${a}`, ...(f.emetteur.email ? [`Cc: ${f.emetteur.email}`] : []), `Subject: =?UTF-8?B?${b64texte(sujet)}?=`, "MIME-Version: 1.0",
+      `Content-Type: multipart/mixed; boundary="${bd}"`, "", `--${bd}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
+      b64texte(msg).replace(/.{76}/g, "$&\r\n"), `--${bd}`, `Content-Type: application/pdf; name="${nomFichierFacture(f)}"`,
+      `Content-Disposition: attachment; filename="${nomFichierFacture(f)}"`, "Content-Transfer-Encoding: base64", "", pdf.replace(/.{76}/g, "$&\r\n"), `--${bd}--`].join("\r\n");
+    const raw = b64texte(mime).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    await api("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw }) }, false, jetonMail);
+    modifier((d) => { const x = tampon(d.factures[id]); x.envois = [...(x.envois || []), { a, le: new Date().toISOString() }]; });
+    D.boutiques[f.boutique] && !D.boutiques[f.boutique].email_compta && modifier((d) => { tampon(d.boutiques[f.boutique]).email_compta = a; });
+    toast(`Facture envoyée à ${a}`);
+    panneauFacture(id);
+  } catch (e) {
+    toast(e.message === "reconnexion" ? "Connexion à Gmail expirée : réessaie" : "Pas envoyée : " + e.message);
+    jetonMail = null; bouton.disabled = false; bouton.textContent = "Envoyer par e-mail";
+  }
+}
+
+// ---------- reprise du fichier Excel ------------------------------------------------------------
+async function importerExcel(fichier) {
+  if (!window.XLSX) await chargerScript(URL_XLSX);
+  const wb = XLSX.read(await fichier.arrayBuffer(), { cellDates: true });
+  const v = (ws, a) => ws[a]?.v;
+  const iso = (x) => x instanceof Date ? `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}` : null;
+  const feuilles = [];
+  for (const nom of wb.SheetNames) {
+    const ws = wb.Sheets[nom];
+    if (!/d[ée]p[ôo]t/i.test(String(v(ws, "A1") || ""))) continue;
+    const date = iso(v(ws, "H6")) || aujourdhui();
+    const lib8 = String(v(ws, "F8") || ""), val8 = Number(v(ws, "H8")) || 0;
+    const cond = /commission/i.test(lib8) || val8 < 1
+      ? { depuis: date, type: "commission", taux: arrondi(val8 < 1 ? val8 * 100 : val8) }
+      : { depuis: date, type: "fixe", montant: arrondi(val8) };
+    const lignes = [];
+    for (let r = 13; r < 200; r++) {
+      if (/total/i.test(String(v(ws, "A" + r) || ""))) break;
+      const lib = String(v(ws, "B" + r) || "").trim(), ref = String(v(ws, "A" + r) || "").trim();
+      const dep = Number(v(ws, "D" + r));
+      if (!lib || !dep) continue;
+      const reste = v(ws, "E" + r) === undefined || v(ws, "E" + r) === "" ? dep : Number(v(ws, "E" + r));
+      let [n, couleur = ""] = lib.replace(/^marque[- ]?pages?\s+/i, "").split(/\s+-\s+(?=[^-]*$)/);
+      n = ref && sansAccent(n).toLowerCase().startsWith(sansAccent(ref).toLowerCase()) ? ref + n.slice(ref.length).toLowerCase() : n.charAt(0) + n.slice(1).toLowerCase();
+      lignes.push({ nom: n.trim(), couleur: couleur.trim().toLowerCase(), prix: Number(v(ws, "C" + r)) || 0, depose: dep, reste: Math.max(0, reste) });
+    }
+    feuilles.push({ nom, date, cond, lignes, ws,
+      boutique: (/librairie/i.test(String(v(ws, "F5"))) ? "Librairie " : "") + String(v(ws, "H5") || "Boutique").trim(),
+      materiel: String(v(ws, "B9") || ""), profil: { nom: String(v(ws, "B5") || ""), contact: String(v(ws, "B6") || ""), siret: String(v(ws, "B7") || "") },
+      excel: Number(v(ws, "I26")) });
+  }
+  if (!feuilles.length) { toast("Aucune fiche de dépôt reconnue dans ce fichier"); return; }
+  feuilles.sort((a, b) => a.date.localeCompare(b.date));
+  // calcul juste, feuille par feuille, pour comparer avec ce qu'affichait l'Excel
+  const bilan = feuilles.map((f) => {
+    const part = f.lignes.reduce((s, l) => s + (l.depose - l.reste) * (f.cond.type === "fixe" ? f.cond.montant : arrondi(l.prix * (1 - f.cond.taux / 100))), 0);
+    return { f, part: arrondi(part), vendus: f.lignes.reduce((s, l) => s + l.depose - l.reste, 0), depose: f.lignes.reduce((s, l) => s + l.depose, 0) };
+  });
+  S.import = feuilles;
+  const total = arrondi(bilan.reduce((s, x) => s + x.part, 0));
+  panneau(`<h2>Reprendre « ${esc(fichier.name)} »</h2>
+    <p class="muted">${pluriel(feuilles.length, "dépôt")} trouvé${feuilles.length > 1 ? "s" : ""} pour ${esc(feuilles[0].boutique)}.</p>
+    <table><tr><th>Dépôt</th><th>Conditions</th><th class="d">Déposés</th><th class="d">Vendus</th><th class="d">Pour toi</th></tr>
+    ${bilan.map((x) => `<tr><td>${dateFr(x.f.date)}</td><td class="petit">${esc(texteCondition(x.f.cond))}</td><td class="d">${x.depose}</td><td class="d">${x.vendus}</td><td class="d">${euro(x.part)}${Number.isFinite(x.f.excel) && Math.abs(x.f.excel - x.part) > 0.01 ? `<br><span class="petit" style="color:var(--danger)">l'Excel disait ${euro(x.f.excel)}</span>` : ""}</td></tr>`).join("")}
+    <tr class="total"><td>Total</td><td></td><td class="d">${bilan.reduce((s, x) => s + x.depose, 0)}</td><td class="d">${bilan.reduce((s, x) => s + x.vendus, 0)}</td><td class="d">${euro(total)}</td></tr></table>
+    ${bilan.some((x) => Number.isFinite(x.f.excel) && Math.abs(x.f.excel - x.part) > 0.01) ? `<div class="alerte">✎ <span>Les montants faux de l'Excel sont recalculés : des formules du fichier pointaient sur la mauvaise case.</span></div>` : ""}
+    <p class="muted petit">Les ventes de chaque fiche sont reprises avec les conditions de cette fiche, datées du point suivant, et rien n'est marqué comme facturé.${boutiques().length ? " Ce qui existe déjà dans l'appli est gardé : les modèles identiques sont réutilisés." : ""}</p>
+    <div class="pied"><button class="btn" data-a="fermer">Annuler</button><button class="btn principal" data-a="valider-import">Reprendre</button></div>`);
+}
+
+function validerImport() {
+  const fs = S.import; if (!fs) return;
+  modifier((d) => {
+    const f0 = fs.at(-1);
+    if (!d.profil.nom && f0.profil.nom) {
+      const [tel, mail] = f0.profil.contact.split(/\s*\/\s*/);
+      Object.assign(d.profil, { nom: f0.profil.nom, telephone: (tel || "").trim(), email: (mail || "").trim(), siret: f0.profil.siret }); tampon(d.profil);
+    }
+    let b = actifs(d.boutiques).find((x) => sansAccent(x.nom).toLowerCase() === sansAccent(f0.boutique).toLowerCase());
+    if (!b) { const id = nid(); b = d.boutiques[id] = { id, nom: f0.boutique, adresse: "", email_compta: "", materiel: f0.materiel, rythme: 3, conditions: [] }; }
+    for (const f of fs) if (!b.conditions.some((c) => c.depuis === f.cond.depuis)) b.conditions.push(f.cond);
+    b.dernier_point = fs.at(-1).date; tampon(b);
+    fs.forEach((f, i) => { for (const l of f.lignes) {
+      const dateVente = fs[i + 1]?.date || f.date;  // ventes constatées au point suivant
+      let m = actifs(d.modeles).find((x) => sansAccent(x.nom).toLowerCase() === sansAccent(l.nom).toLowerCase() && x.couleur === l.couleur);
+      if (!m) { const id = nid(); m = d.modeles[id] = tampon({ id, nom: l.nom, couleur: l.couleur, prix: l.prix, teinte: teinteDe(l.couleur) }); }
+      ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: l.depose, date: f.date, note: `fiche du ${dateFr(f.date)}` });
+      const vendus = l.depose - l.reste;
+      const part = f.cond.type === "fixe" ? f.cond.montant : arrondi(l.prix * (1 - f.cond.taux / 100));
+      if (vendus > 0) ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "vente", qte: vendus, date: dateVente, pu: l.prix, part, note: `dépôt du ${dateFr(f.date)}` });
+    } });
+    S.boutique = b.id;
+  });
+  S.import = null; fermer(); S.vue = "stock"; rendre();
+  toast("Fichier repris : vérifie l'adresse de la boutique dans les réglages");
+}
+
+// ---------- actions ----------------------------------------------------------------------------
+const A = {
+  "connexion-google": async () => {
+    try {
+      $("#etat-accueil").textContent = "Connexion…";
+      await connecter(true);
+      const local = D;
+      S.mode = "drive"; ecrireLocal("dv-mode", "drive");
+      await relierDrive().catch(() => {});
+      if (Object.keys(local.mouvements).length) S.attente = true;
+      ecrireLocal("dv-distant", JSON.stringify(S.distant));
+      ouvrirAppli();
+    } catch (e) { $("#etat-accueil").textContent = "Pas connecté : " + e.message; toast("Pas connecté : " + e.message); }
+  },
+  "mode-local": () => { S.mode = "local"; ecrireLocal("dv-mode", "local"); ouvrirAppli(); },
+  reconnexion: async () => { try { await connecter(); synchro(); } catch (e) { toast("Pas connecté : " + e.message); } },
+  synchro: () => synchro(),
+  deconnexion: () => {
+    if (S.attente && !confirm("Des changements ne sont pas encore envoyés au Drive. Se déconnecter quand même ?")) return;
+    if (jeton && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(jeton.t, () => {});
+    for (const k of ["dv-jeton", "dv-mode", "dv-donnees", "dv-attente", "dv-distant"]) ecrireLocal(k, null);
+    location.reload();
+  },
+  aller: (el) => { fermer(); S.vue = el.dataset.vue; rendre(); scrollTo(0, 0); },
+  fermer,
+  vendu: (el) => {
+    const b = boutique(), m = D.modeles[el.dataset.id], date = aujourdhui();
+    let id;
+    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "vente", qte: 1, date, pu: m.prix, part: partCreatrice(b, m, date) }); });
+    if (!$("#panneau").classList.contains("cache")) panneauDetail(m.id);
+    toast(`${nomModele(m)} : 1 vendu`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
+  },
+  plus1: (el) => {
+    const b = boutique(), m = D.modeles[el.dataset.id];
+    let id;
+    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: 1, date: aujourdhui() }); });
+    panneauDetail(m.id);
+    toast(`${nomModele(m)} : 1 déposé`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
+  },
+  "annuler-toast": () => { toast.annuler?.(); toast.annuler = null; $("#toast").classList.add("cache"); },
+  detail: (el) => panneauDetail(el.dataset.id),
+  depot: () => panneauDepot(),
+  sens: (el) => { S.depot.sens = el.dataset.s; panneauDepot(); },
+  qdep: (el) => { const i = el.parentNode.querySelector("input"); i.value = Math.max(0, (+i.value || 0) + +el.dataset.d); S.depot.q[el.dataset.id] = +i.value; },
+  "valider-depot": () => {
+    const b = boutique(), dep = S.depot;
+    const ids = Object.entries(dep.q).filter(([, n]) => n > 0);
+    if (!ids.length) { toast("Aucune quantité indiquée"); return; }
+    modifier((d) => { for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: dep.sens, qte: n, date: dep.date }); });
+    const n = ids.reduce((s, [, x]) => s + x, 0);
+    S.depot = null; fermer();
+    toast(dep.sens === "depot" ? `${pluriel(n, "marque-page")} déposé${n > 1 ? "s" : ""}` : `${pluriel(n, "marque-page")} repris`);
+  },
+  "editer-modele": (el) => panneauModele(el.dataset.id, el.dataset.retour),
+  teinte: (el) => { $$(".teintes button").forEach((b) => b.classList.toggle("choisie", b === el)); $("#m-teinte").value = el.dataset.t; },
+  "valider-modele": (el) => {
+    const nom = $("#m-nom").value.trim(), couleur = $("#m-couleur").value.trim().toLowerCase(), prix = arrondi($("#m-prix").value);
+    if (!nom) { toast("Donne un nom au modèle"); return; }
+    const teinte = $("#m-teinte").value || teinteDe(couleur);
+    modifier((d) => { const id = el.dataset.id || nid(); d.modeles[id] = tampon({ ...(d.modeles[id] || { id }), nom, couleur, prix, teinte }); });
+    if (el.dataset.retour === "depot") panneauDepot(); else fermer();
+  },
+  "supprimer-modele": (el) => {
+    if (!confirm("Retirer ce modèle du catalogue ? Son historique reste dans les comptes.")) return;
+    modifier((d) => { tampon(d.modeles[el.dataset.id]).supprime = true; }); fermer();
+  },
+  "editer-boutique": (el) => panneauBoutique(el.dataset.id),
+  "ajout-cond": () => {
+    const type = $("#c-type").value, val = arrondi($("#c-val").value), depuis = $("#c-depuis").value || aujourdhui();
+    if (!(val > 0)) { toast("Indique une valeur"); return; }
+    S.conds = S.conds.filter((c) => c.depuis !== depuis);
+    S.conds.push(type === "fixe" ? { depuis, type, montant: val } : { depuis, type, taux: val });
+    $("#c-val").value = ""; panneauBoutique.redessiner();
+  },
+  "suppr-cond": (el) => { S.conds.splice(+el.dataset.i, 1); panneauBoutique.redessiner(); },
+  "valider-boutique": (el) => {
+    const nom = $("#b-nom").value.trim();
+    if (!nom) { toast("Donne un nom à la boutique"); return; }
+    modifier((d) => {
+      const id = el.dataset.id || nid();
+      d.boutiques[id] = tampon({ ...(d.boutiques[id] || { id }), nom, adresse: $("#b-adresse").value.trim(), email_compta: $("#b-email").value.trim(),
+        materiel: $("#b-materiel").value.trim(), rythme: +$("#b-rythme").value || 0, conditions: S.conds });
+      if (!S.boutique) S.boutique = id;
+    });
+    fermer();
+  },
+  "supprimer-boutique": (el) => {
+    if (!confirm("Retirer cette boutique ? Son historique est gardé dans les données.")) return;
+    modifier((d) => { tampon(d.boutiques[el.dataset.id]).supprime = true; }); fermer();
+  },
+  compte: (el) => {
+    const i = el.parentNode.querySelector("input");
+    S.compte[el.dataset.id] = Math.max(0, (+i.value || 0) + +el.dataset.d); rendre();
+  },
+  "raz-point": () => { S.compte = {}; rendre(); },
+  "valider-point": () => {
+    const b = boutique(), date = S.datePoint || aujourdhui();
+    const { parModele } = etat(b.id);
+    let ventes = 0, plus = 0;
+    modifier((d) => {
+      for (const [mid, compte] of Object.entries(S.compte || {})) {
+        const ecart = compte - (parModele[mid]?.reste || 0), m = d.modeles[mid];
+        if (ecart < 0) { ventes -= ecart; ajouterMouvement(d, { boutique: b.id, modele: mid, type: "vente", qte: -ecart, date, pu: m.prix, part: partCreatrice(b, m, date), note: "point" }); }
+        if (ecart > 0) { plus += ecart; ajouterMouvement(d, { boutique: b.id, modele: mid, type: "depot", qte: ecart, date, note: "correction au point" }); }
+      }
+      tampon(d.boutiques[b.id]).dernier_point = date;
+    });
+    S.compte = {}; S.datePoint = null; S.vue = "stock"; rendre(); scrollTo(0, 0);
+    toast(ventes ? `Point enregistré : ${pluriel(ventes, "vente")}` : "Point enregistré, aucune vente");
+  },
+  "creer-facture": () => panneauCreerFacture(),
+  "valider-facture": async (el) => { el.disabled = true; try { await creerFacture(); } catch (e) { toast("Problème : " + e.message); el.disabled = false; } },
+  "voir-facture": (el) => panneauFacture(el.dataset.id),
+  "pdf-facture": async (el) => { try { const f = D.factures[el.dataset.id]; telecharger(await pdfFacture(f), nomFichierFacture(f)); } catch (e) { toast(e.message); } },
+  "envoyer-facture": (el) => { if (S.mode !== "drive") { toast("Connecte-toi à Google (réglages) pour envoyer par e-mail"); return; } envoyerFacture(el.dataset.id); },
+  "annuler-facture": (el) => {
+    if (!confirm("Annuler cette facture ? Ses ventes redeviennent « à facturer ». Le numéro n'est pas réutilisé.")) return;
+    modifier((d) => { tampon(d.factures[el.dataset.id]).annulee = true; }); fermer();
+  },
+  "fiche-pdf": async () => { try { const b = boutique(); telecharger(await pdfFiche(b), `Fiche-depot-${sansAccent(b.nom).replace(/\W+/g, "-")}-${aujourdhui()}.pdf`); } catch (e) { toast(e.message); } },
+  "effacer-mvt": (el) => {
+    const id = el.dataset.id;
+    modifier((d) => { tampon(d.mouvements[id]).supprime = true; });
+    toast("Effacé", () => modifier((d) => { tampon(d.mouvements[id]).supprime = false; }));
+  },
+  importer: () => $("#fichier-excel").click(),
+  exporter: () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(D, null, 1)], { type: "application/json" }));
+    a.download = `depot-vente-sauvegarde-${aujourdhui()}.json`; a.click();
+  },
+  restaurer: () => $("#fichier-json").click(),
+  "valider-import": validerImport,
+};
+
+document.addEventListener("click", (e) => {
+  const v = e.target.closest("nav [data-vue]");
+  if (v) { S.vue = v.dataset.vue; rendre(); scrollTo(0, 0); return; }
+  const el = e.target.closest("[data-a]");
+  if (el && A[el.dataset.a]) { e.preventDefault(); A[el.dataset.a](el, e); }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.dataset.profil) { modifier((d) => { d.profil[el.dataset.profil] = el.value.trim(); tampon(d.profil); }); return; }
+  switch (el.dataset.change) {
+    case "boutique": S.boutique = el.value; ecrireLocal("dv-boutique", el.value); S.compte = {}; rendre(); break;
+    case "compte": S.compte[el.dataset.id] = Math.max(0, +el.value || 0); rendre(); break;
+    case "date-point": S.datePoint = el.value; break;
+    case "qdep": S.depot.q[el.dataset.id] = Math.max(0, +el.value || 0); break;
+    case "date-depot": S.depot.date = el.value; break;
+    case "theme": ecrireLocal("dv-theme", el.value || null); appliquerTheme(); break;
+  }
+});
+$("#fichier-excel").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) try { await importerExcel(f); } catch (err) { toast("Lecture impossible : " + err.message); } });
+$("#fichier-json").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const x = JSON.parse(await f.text());
+    if (x.format !== "depot-vente") throw new Error("ce n'est pas une sauvegarde Dépôt-vente");
+    modifier((d) => { Object.assign(d, fusionner(d, x)); });
+    toast("Sauvegarde fusionnée avec les données actuelles");
+  } catch (err) { toast("Restauration impossible : " + err.message); }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.mode === "drive") synchro(); });
+setInterval(() => { if (!document.hidden && S.mode === "drive") synchro(); }, 60000);
+window.addEventListener("beforeunload", (e) => { if (S.attente && S.mode === "drive" && valide(jeton)) e.preventDefault(); });
+
+function appliquerTheme() { const t = lireLocal("dv-theme"); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
+appliquerTheme();
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+demarrer();
+</script>
+</body>
+</html>
