@@ -279,18 +279,37 @@ const factures = (bid) => actifs(D.factures).filter((f) => !bid || f.boutique ==
 const nomModele = (m) => m ? `${m.nom}${m.couleur ? " · " + m.couleur : ""}` : "Modèle supprimé";
 const boutique = () => D.boutiques[S.boutique];
 
-function condition(b, date) {
-  const cs = [...(b?.conditions || [])].sort((x, y) => x.depuis.localeCompare(y.depuis));
+// Les conditions sont celles de chaque dépôt. La boutique garde celles à proposer pour le prochain dépôt.
+const parDate = (cs) => [...(cs || [])].sort((x, y) => x.depuis.localeCompare(y.depuis));
+const condDefaut = (b) => b?.cond !== undefined ? b.cond : parDate(b?.conditions).at(-1) || null;
+function condDepot(dm) {
+  if ("cond" in dm) return dm.cond;
+  const cs = parDate(D.boutiques[dm.boutique]?.conditions);
   let c = cs[0] || null;
-  for (const x of cs) if (x.depuis <= date) c = x;
+  for (const x of cs) if (x.depuis <= dm.date) c = x;
   return c;
 }
-const texteCondition = (c) => !c ? "aucune condition" : c.type === "fixe" ? `${euro(c.montant)} reversés par pièce vendue` : `commission librairie ${String(c.taux).replace(".", ",")} %`;
-function partCreatrice(b, m, date) {
-  const c = condition(b, date);
-  if (!c) return arrondi(m.prix);
-  return c.type === "fixe" ? arrondi(c.montant) : arrondi(m.prix * (1 - c.taux / 100));
+const texteCondition = (c) => !c ? "tout le prix te revient" : c.type === "fixe" ? `${euro(c.montant)} reversés par pièce vendue` : `commission boutique ${String(c.taux).replace(".", ",")} %`;
+const partDe = (c, pu) => !c ? arrondi(pu) : c.type === "fixe" ? arrondi(c.montant) : arrondi(pu * (1 - c.taux / 100));
+
+// Premier déposé, premier vendu : chaque vente (ou reprise) puise dans le plus ancien dépôt
+// du modèle qui a encore des pièces, et la vente prend les conditions de ce dépôt.
+function allocation(bid) {
+  const lots = {}, parVente = {}, files = {};
+  for (const m of mouvements(bid)) {
+    const file = files[m.modele] ??= [];
+    if (m.type === "depot") { const l = { id: m.id, date: m.date, modele: m.modele, cond: condDepot(m), qte: m.qte, reste: m.qte, vendu: 0 }; lots[m.id] = l; file.push(l); continue; }
+    let n = m.qte; const pris = [];
+    for (const l of file) { if (!n) break; const k = Math.min(n, l.reste); if (k > 0) { l.reste -= k; n -= k; pris.push([k, l]); } }
+    if (n > 0) pris.push([n, null]);  // plus vendu que déposé : conditions actuelles de la boutique
+    if (m.type === "vente") {
+      const pu = m.pu ?? D.modeles[m.modele]?.prix ?? 0;
+      parVente[m.id] = pris.map(([k, l]) => { if (l) l.vendu += k; return { qte: k, pu, part: partDe(l ? l.cond : condDefaut(D.boutiques[bid]), pu), lot: l?.id || null }; });
+    }
+  }
+  return { lots, parVente };
 }
+const partVente = (al, id) => arrondi((al[id] || []).reduce((s, p) => s + p.qte * p.part, 0));
 
 function ventesFacturees() {
   const s = new Set();
@@ -301,6 +320,7 @@ function ventesFacturees() {
 // état d'une boutique, modèle par modèle
 function etat(bid) {
   const fact = ventesFacturees();
+  const { parVente } = allocation(bid);
   const parModele = {};
   const t = { depose: 0, vendu: 0, reste: 0, ventes: 0, part: 0, aFacturer: 0, nonFact: 0, nonFactIds: [] };
   for (const m of mouvements(bid)) {
@@ -309,11 +329,13 @@ function etat(bid) {
     else if (m.type === "retour") { e.depose -= m.qte; t.depose -= m.qte; }
     else if (m.type === "vente") {
       e.vendu += m.qte; t.vendu += m.qte; e.derniere = m.date;
-      e.ventes += m.qte * m.pu; e.part += m.qte * m.part; t.ventes += m.qte * m.pu; t.part += m.qte * m.part;
-      if (!fact.has(m.id)) { t.aFacturer += m.qte * m.part; t.nonFact += m.qte; t.nonFactIds.push(m.id); }
+      const pu = m.pu ?? D.modeles[m.modele]?.prix ?? 0, part = partVente(parVente, m.id);
+      e.ventes += m.qte * pu; e.part += part; t.ventes += m.qte * pu; t.part += part;
+      if (!fact.has(m.id)) { t.aFacturer += part; t.nonFact += m.qte; t.nonFactIds.push(m.id); }
     }
   }
-  for (const e of Object.values(parModele)) { e.reste = e.depose - e.vendu; t.reste += e.reste; }
+  for (const e of Object.values(parModele)) { e.reste = e.depose - e.vendu; e.part = arrondi(e.part); t.reste += e.reste; }
+  t.part = arrondi(t.part); t.aFacturer = arrondi(t.aFacturer);
   return { parModele, t };
 }
 
@@ -349,7 +371,8 @@ function modifier(fn) {
   modifier.t = setTimeout(synchro, 1200);
 }
 const tampon = (x) => { x.maj = Date.now(); return x; };
-function ajouterMouvement(d, m) { const id = nid(); d.mouvements[id] = tampon({ id, cree: Date.now(), ...m }); return id; }
+let dernierCree = 0;
+function ajouterMouvement(d, m) { const id = nid(); dernierCree = Math.max(Date.now(), dernierCree + 1); d.mouvements[id] = tampon({ id, cree: dernierCree, ...m }); return id; }
 
 // ---------- Google : connexion, Drive, Gmail ----------------------------------------------
 let jeton = null, jetonMail = null, clients = {};
@@ -501,9 +524,9 @@ VUES.stock = () => {
   const ms = modeles().filter((m) => parModele[m.id] && (parModele[m.id].depose > 0 || parModele[m.id].vendu > 0));
   ms.sort((x, y) => (parModele[y.id].reste > 0) - (parModele[x.id].reste > 0) || x.nom.localeCompare(y.nom) || x.couleur.localeCompare(y.couleur));
   const epuises = ms.filter((m) => parModele[m.id].reste <= 0);
-  const c = condition(b, aujourdhui());
+  const c = condDefaut(b);
   const prochain = b.dernier_point && b.rythme ? ajouterMois(b.dernier_point, b.rythme) : null;
-  let h = entete(b.nom, `${esc(texteCondition(c))}${b.dernier_point ? ` · dernier point le ${dateFr(b.dernier_point)}` : ""}`);
+  let h = entete(b.nom, `prochain dépôt : ${esc(texteCondition(c))}${b.dernier_point ? ` · dernier point le ${dateFr(b.dernier_point)}` : ""}`);
   h += `<div class="chiffres">
     <div class="chiffre"><small>En boutique</small><b>${t.reste}</b><span>${pluriel(t.reste, "marque-page")}</span></div>
     <div class="chiffre"><small>Vendus en tout</small><b>${t.vendu}</b><span>sur ${t.depose} déposés · ${t.depose ? Math.round((t.vendu / t.depose) * 100) : 0} %</span></div>
@@ -581,6 +604,7 @@ VUES.historique = () => {
   const b = boutique();
   if (!b) return entete("Historique") + sansBoutique();
   const fact = ventesFacturees();
+  const al = allocation(b.id).parVente;
   const ms = mouvements(b.id).reverse();
   let h = entete("Historique", "Tout ce qui a été enregistré. Une erreur ? La croix l'efface (sauf une vente déjà facturée).");
   if (!ms.length) return h + `<div class="carte vide">Rien pour l'instant.</div>`;
@@ -591,7 +615,7 @@ VUES.historique = () => {
     const mo = D.modeles[m.modele];
     h += `<div class="mvt"><span class="pastille" style="width:16px;height:16px;background:${esc(mo?.teinte || "#999")}"></span>
       <span class="q ${m.type}">${m.type === "vente" ? "−" : m.type === "depot" ? "+" : "↩"}${m.qte}</span>
-      <span class="nom">${esc(nomModele(mo))} <span class="muted petit">${libs[m.type]}${m.type === "vente" ? ` · ${euro(m.part)} pour toi` : ""}${m.note ? " · " + esc(m.note) : ""}</span></span>
+      <span class="nom">${esc(nomModele(mo))} <span class="muted petit">${libs[m.type]}${m.type === "vente" ? ` · ${euro(partVente(al, m.id))} pour toi` : m.type === "depot" ? ` · ${esc(texteCondition(condDepot(m)))}` : ""}${m.note ? " · " + esc(m.note) : ""}</span></span>
       ${fact.has(m.id) ? `<span class="badge">facturé</span>` : `<button class="x" data-a="effacer-mvt" data-id="${m.id}" title="Effacer">✕</button>`}</div>`;
   }
   return h + `</div>`;
@@ -613,7 +637,7 @@ VUES.reglages = () => {
     <label>IBAN (facultatif, imprimé sur la facture)</label><input data-profil="iban" value="${esc(p.iban)}">
   </div>`;
   h += `<div class="carte"><div class="titre-liste" style="margin-top:0"><h2>Boutiques</h2><button class="btn" data-a="editer-boutique">＋ Boutique</button></div>
-    ${boutiques().map((b) => `<div class="cond"><span><b>${esc(b.nom)}</b><br><span class="muted petit">${esc(texteCondition(condition(b, aujourdhui())))}${b.email_compta ? " · " + esc(b.email_compta) : ""}</span></span><button class="btn" data-a="editer-boutique" data-id="${b.id}">Modifier</button></div>`).join("") || `<p class="muted">Aucune boutique.</p>`}
+    ${boutiques().map((b) => `<div class="cond"><span><b>${esc(b.nom)}</b><br><span class="muted petit">prochain dépôt : ${esc(texteCondition(condDefaut(b)))}${b.email_compta ? " · " + esc(b.email_compta) : ""}</span></span><button class="btn" data-a="editer-boutique" data-id="${b.id}">Modifier</button></div>`).join("") || `<p class="muted">Aucune boutique.</p>`}
   </div>`;
   h += `<div class="carte"><div class="titre-liste" style="margin-top:0"><h2>Modèles</h2><button class="btn" data-a="editer-modele">＋ Modèle</button></div>
     ${modeles().map((m) => `<div class="cond"><span class="pastille" style="background:${esc(m.teinte)}"></span><span>${esc(m.nom)} <span class="muted">· ${esc(m.couleur)} · ${euro(m.prix)}</span></span><button class="btn" data-a="editer-modele" data-id="${m.id}">Modifier</button></div>`).join("") || `<p class="muted">Aucun modèle.</p>`}
@@ -633,6 +657,16 @@ VUES.reglages = () => {
 };
 
 // ---------- panneaux -----------------------------------------------------------------------
+const editeurCond = (p, c) => `<div class="grille2"><div><label>Conditions</label><select id="${p}-type">
+    <option value="commission" ${c?.type !== "fixe" ? "selected" : ""}>Commission boutique (%)</option>
+    <option value="fixe" ${c?.type === "fixe" ? "selected" : ""}>Fixe par pièce (€)</option></select></div>
+  <div><label>Valeur</label><input id="${p}-val" type="number" step="0.01" min="0" value="${c ? (c.type === "fixe" ? c.montant : c.taux) : ""}" placeholder="vide : tout pour toi"></div></div>`;
+function lireCond(p) {
+  const v = arrondi($(`#${p}-val`).value);
+  if (!(v > 0)) return null;
+  return $(`#${p}-type`).value === "fixe" ? { type: "fixe", montant: v } : { type: "commission", taux: v };
+}
+function garderCondDepot() { if (S.depot && $("#d-type")) S.depot.cond = lireCond("d"); }
 function panneau(html) { $("#panneau").innerHTML = html; $("#panneau").classList.remove("cache"); $("#voile").classList.remove("cache"); $("#panneau").scrollTop = 0; }
 function fermer() { $("#panneau").classList.add("cache"); $("#voile").classList.add("cache"); }
 
@@ -658,6 +692,7 @@ function panneauDepot() {
       <div class="pas"><button data-a="qdep" data-id="${m.id}" data-d="-1">−</button><input type="number" inputmode="numeric" min="0" value="${dep.q[m.id] || 0}" data-change="qdep" data-id="${m.id}"><button data-a="qdep" data-id="${m.id}" data-d="1">+</button></div>
     </div>`).join("")}</div>
     <button class="lien" data-a="editer-modele" data-retour="depot" style="margin-top:10px">＋ Nouveau modèle</button>
+    ${dep.sens === "depot" ? `<h3 style="margin-top:16px">Conditions de ce dépôt</h3>${editeurCond("d", dep.cond !== undefined ? dep.cond : condDefaut(b))}` : ""}
     <label>Date</label><input type="date" value="${dep.date}" data-change="date-depot">
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="valider-depot">Enregistrer</button></div>`);
 }
@@ -676,45 +711,41 @@ function panneauModele(id, retour) {
 
 function panneauBoutique(id) {
   const b = D.boutiques[id] || { nom: "", adresse: "", email_compta: "", materiel: "", rythme: 3, conditions: [] };
-  S.conds = structuredClone(b.conditions || []);
-  const dessiner = () => S.conds.sort((x, y) => x.depuis.localeCompare(y.depuis)).map((c, i) => `<div class="cond"><span>Depuis le ${dateFr(c.depuis)} : ${esc(texteCondition(c))}</span><button class="x" data-a="suppr-cond" data-i="${i}">✕</button></div>`).join("") || `<p class="muted petit">Aucune : la totalité du prix te revient.</p>`;
   panneau(`<h2>${id ? "Modifier la boutique" : "Nouvelle boutique"}</h2>
     <label>Nom</label><input id="b-nom" value="${esc(b.nom)}" placeholder="Librairie …">
     <label>Adresse (pour les factures)</label><textarea id="b-adresse" rows="2">${esc(b.adresse)}</textarea>
     <label>E-mail où envoyer les factures (comptabilité)</label><input id="b-email" type="email" value="${esc(b.email_compta)}">
     <div class="grille2"><div><label>Matériel laissé</label><input id="b-materiel" value="${esc(b.materiel)}"></div>
     <div><label>Faire le point tous les … mois</label><input id="b-rythme" type="number" min="0" value="${b.rythme || ""}"></div></div>
-    <h3 style="margin-top:18px">Conditions</h3><div id="conds">${dessiner()}</div>
-    <div class="grille2" style="grid-template-columns:1fr 1fr 1fr;align-items:end">
-      <div><label>À partir du</label><input type="date" id="c-depuis" value="${aujourdhui()}"></div>
-      <div><label>Type</label><select id="c-type"><option value="commission">Commission (%)</option><option value="fixe">Montant fixe reversé (€)</option></select></div>
-      <div><label>Valeur</label><input id="c-val" type="number" step="0.01" min="0" placeholder="30"></div>
-    </div>
-    <button class="btn" data-a="ajout-cond" style="margin-top:8px">＋ Ajouter cette condition</button>
+    <h3 style="margin-top:18px">Conditions proposées pour le prochain dépôt</h3>
+    <p class="muted petit" style="margin:0">Chaque dépôt garde ses propres conditions : changer celles-ci ne touche pas aux dépôts déjà faits.</p>
+    ${editeurCond("b", condDefaut(b))}
     <div class="pied">${id && boutiques().length > 1 ? `<button class="btn danger" data-a="supprimer-boutique" data-id="${id}">Retirer</button>` : ""}<button class="btn" data-a="fermer">Annuler</button><button class="btn principal" data-a="valider-boutique" data-id="${id || ""}">Enregistrer</button></div>`);
-  panneauBoutique.redessiner = () => { $("#conds").innerHTML = dessiner(); };
 }
 
 function panneauDetail(id) {
   const m = D.modeles[id], b = boutique();
   const e = etat(b.id).parModele[id] || {};
   const ms = mouvements(b.id).filter((x) => x.modele === id).reverse();
+  const { parVente, lots } = allocation(b.id);
   panneau(`<div style="display:flex;gap:12px;align-items:center"><span class="pastille" style="width:40px;height:40px;background:${esc(m.teinte)}"></span><div><h2 style="margin:0">${esc(m.nom)}</h2><span class="muted">${esc(m.couleur)} · ${euro(m.prix)}</span></div></div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><small>En boutique</small><b>${e.reste ?? 0}</b></div><div class="chiffre"><small>Vendus</small><b>${e.vendu ?? 0}</b></div><div class="chiffre"><small>Pour toi</small><b>${euro(e.part || 0)}</b></div></div>
     <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""}>−1 vendu</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
     <h3 style="margin-top:18px">Mouvements</h3>
-    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.note ? esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
+    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : ""}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
 }
 
 // ---------- factures -------------------------------------------------------------------------
 function lignesFacture(ids) {
   const g = {};
-  for (const id of ids) {
+  if (!ids.length) return [];
+  const al = allocation(D.mouvements[ids[0]].boutique).parVente;
+  for (const id of ids) for (const p of al[id] || []) {
     const v = D.mouvements[id], m = D.modeles[v.modele];
-    const cle = `${v.modele}|${v.part}`;
-    g[cle] ??= { modele: v.modele, libelle: `Marque-page en cuir « ${m?.nom || "?"} »${m?.couleur ? " – " + m.couleur : ""}`, qte: 0, pu: v.part, total: 0 };
-    g[cle].qte += v.qte; g[cle].total = arrondi(g[cle].qte * g[cle].pu);
+    const cle = `${v.modele}|${p.part}`;
+    g[cle] ??= { modele: v.modele, libelle: `Marque-page en cuir « ${m?.nom || "?"} »${m?.couleur ? " – " + m.couleur : ""}`, qte: 0, pu: p.part, total: 0 };
+    g[cle].qte += p.qte; g[cle].total = arrondi(g[cle].qte * g[cle].pu);
   }
   return Object.values(g).sort((a, b) => a.libelle.localeCompare(b.libelle));
 }
@@ -834,7 +865,10 @@ async function pdfFacture(f) {
 
 async function pdfFiche(b) {
   const { doc, T } = await nouveauPdf();
-  const p = D.profil, { parModele, t } = etat(b.id), c = condition(b, aujourdhui());
+  const p = D.profil, { parModele, t } = etat(b.id);
+  const conds = {};
+  for (const l of Object.values(allocation(b.id).lots)) if (l.reste > 0 || l.vendu > 0) (conds[texteCondition(l.cond)] ??= new Set()).add(dateFr(l.date, true));
+  const lignesConds = Object.entries(conds).map(([txt, ds]) => `Dépôt${ds.size > 1 ? "s" : ""} du ${[...ds].join(", ")} : ${txt}`);
   doc.setFillColor(...CUIR); doc.rect(0, 0, 210, 6, "F");
   doc.setTextColor(...ENCRE); doc.setFont("helvetica", "bold"); doc.setFontSize(16); T("Fiche de dépôt-vente : marque-pages", 18, 22);
   doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...GRIS); T(`État au ${dateFr(aujourdhui())}`, 18, 28);
@@ -842,8 +876,8 @@ async function pdfFiche(b) {
   let y = 38;
   const bloc = (x, titre, lignes) => { doc.setFont("helvetica", "bold"); T(titre, x, y); doc.setFont("helvetica", "normal"); lignes.filter(Boolean).forEach((l, i) => T(l, x, y + 5.5 + i * 4.8)); };
   bloc(18, "CRÉATRICE", [p.nom, p.telephone, p.email, p.siret ? "SIRET " + p.siret : "SIRET en cours d'attribution", p.mention_tva]);
-  bloc(110, "BOUTIQUE & CONDITIONS", [b.nom, texteCondition(c), b.materiel && "Matériel laissé : " + b.materiel, b.rythme && `Point tous les ${b.rythme} mois`]);
-  y += 34;
+  bloc(110, "BOUTIQUE & CONDITIONS", [b.nom, ...lignesConds, b.materiel && "Matériel laissé : " + b.materiel, b.rythme && `Point tous les ${b.rythme} mois`]);
+  y += 34 + Math.max(0, lignesConds.length - 1) * 4.8;
   const cols = [["Modèle", 21, "left"], ["Prix", 92, "right"], ["Déposés", 110, "right"], ["En boutique", 132, "right"], ["Vendus", 148, "right"], ["Ventes", 168, "right"], ["Pour moi", 189, "right"]];
   doc.setFillColor(239, 230, 216); doc.rect(18, y, 174, 8, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
   for (const [l, x, a] of cols) T(l, x, y + 5.4, { align: a });
@@ -955,7 +989,7 @@ async function importerExcel(fichier) {
     ${bilan.map((x) => `<tr><td>${dateFr(x.f.date)}</td><td class="petit">${esc(texteCondition(x.f.cond))}</td><td class="d">${x.depose}</td><td class="d">${x.vendus}</td><td class="d">${euro(x.part)}${Number.isFinite(x.f.excel) && Math.abs(x.f.excel - x.part) > 0.01 ? `<br><span class="petit" style="color:var(--danger)">l'Excel disait ${euro(x.f.excel)}</span>` : ""}</td></tr>`).join("")}
     <tr class="total"><td>Total</td><td></td><td class="d">${bilan.reduce((s, x) => s + x.depose, 0)}</td><td class="d">${bilan.reduce((s, x) => s + x.vendus, 0)}</td><td class="d">${euro(total)}</td></tr></table>
     ${bilan.some((x) => Number.isFinite(x.f.excel) && Math.abs(x.f.excel - x.part) > 0.01) ? `<div class="alerte">✎ <span>Les montants faux de l'Excel sont recalculés : des formules du fichier pointaient sur la mauvaise case.</span></div>` : ""}
-    <p class="muted petit">Les ventes de chaque fiche sont reprises avec les conditions de cette fiche, datées du point suivant, et rien n'est marqué comme facturé.${boutiques().length ? " Ce qui existe déjà dans l'appli est gardé : les modèles identiques sont réutilisés." : ""}</p>
+    <p class="muted petit">Chaque dépôt garde les conditions de sa fiche. Les ventes sont datées du point suivant, et rien n'est marqué comme facturé.${boutiques().length ? " Ce qui existe déjà dans l'appli est gardé : les modèles identiques sont réutilisés." : ""}</p>
     <div class="pied"><button class="btn" data-a="fermer">Annuler</button><button class="btn principal" data-a="valider-import">Reprendre</button></div>`);
 }
 
@@ -968,17 +1002,18 @@ function validerImport() {
       Object.assign(d.profil, { nom: f0.profil.nom, telephone: (tel || "").trim(), email: (mail || "").trim(), siret: f0.profil.siret }); tampon(d.profil);
     }
     let b = actifs(d.boutiques).find((x) => sansAccent(x.nom).toLowerCase() === sansAccent(f0.boutique).toLowerCase());
-    if (!b) { const id = nid(); b = d.boutiques[id] = { id, nom: f0.boutique, adresse: "", email_compta: "", materiel: f0.materiel, rythme: 3, conditions: [] }; }
-    for (const f of fs) if (!b.conditions.some((c) => c.depuis === f.cond.depuis)) b.conditions.push(f.cond);
+    if (!b) { const id = nid(); b = d.boutiques[id] = { id, nom: f0.boutique, adresse: "", email_compta: "", materiel: f0.materiel, rythme: 3 }; }
+    const { depuis, ...cond } = f0.cond;
+    b.cond = cond;
     b.dernier_point = fs.at(-1).date; tampon(b);
     fs.forEach((f, i) => { for (const l of f.lignes) {
       const dateVente = fs[i + 1]?.date || f.date;  // ventes constatées au point suivant
       let m = actifs(d.modeles).find((x) => sansAccent(x.nom).toLowerCase() === sansAccent(l.nom).toLowerCase() && x.couleur === l.couleur);
       if (!m) { const id = nid(); m = d.modeles[id] = tampon({ id, nom: l.nom, couleur: l.couleur, prix: l.prix, teinte: teinteDe(l.couleur) }); }
-      ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: l.depose, date: f.date, note: `fiche du ${dateFr(f.date)}` });
+      const { depuis, ...cond } = f.cond;
+      ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: l.depose, date: f.date, cond, note: `fiche du ${dateFr(f.date)}` });
       const vendus = l.depose - l.reste;
-      const part = f.cond.type === "fixe" ? f.cond.montant : arrondi(l.prix * (1 - f.cond.taux / 100));
-      if (vendus > 0) ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "vente", qte: vendus, date: dateVente, pu: l.prix, part, note: `dépôt du ${dateFr(f.date)}` });
+      if (vendus > 0) ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "vente", qte: vendus, date: dateVente, pu: l.prix, note: `dépôt du ${dateFr(f.date)}` });
     } });
     S.boutique = b.id;
   });
@@ -1014,32 +1049,36 @@ const A = {
   vendu: (el) => {
     const b = boutique(), m = D.modeles[el.dataset.id], date = aujourdhui();
     let id;
-    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "vente", qte: 1, date, pu: m.prix, part: partCreatrice(b, m, date) }); });
+    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "vente", qte: 1, date, pu: m.prix }); });
     if (!$("#panneau").classList.contains("cache")) panneauDetail(m.id);
     toast(`${nomModele(m)} : 1 vendu`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
   },
   plus1: (el) => {
     const b = boutique(), m = D.modeles[el.dataset.id];
     let id;
-    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: 1, date: aujourdhui() }); });
+    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: 1, date: aujourdhui(), cond: condDefaut(b) }); });
     panneauDetail(m.id);
     toast(`${nomModele(m)} : 1 déposé`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
   },
   "annuler-toast": () => { toast.annuler?.(); toast.annuler = null; $("#toast").classList.add("cache"); },
   detail: (el) => panneauDetail(el.dataset.id),
   depot: () => panneauDepot(),
-  sens: (el) => { S.depot.sens = el.dataset.s; panneauDepot(); },
+  sens: (el) => { garderCondDepot(); S.depot.sens = el.dataset.s; panneauDepot(); },
   qdep: (el) => { const i = el.parentNode.querySelector("input"); i.value = Math.max(0, (+i.value || 0) + +el.dataset.d); S.depot.q[el.dataset.id] = +i.value; },
   "valider-depot": () => {
     const b = boutique(), dep = S.depot;
     const ids = Object.entries(dep.q).filter(([, n]) => n > 0);
     if (!ids.length) { toast("Aucune quantité indiquée"); return; }
-    modifier((d) => { for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: dep.sens, qte: n, date: dep.date }); });
+    const cond = dep.sens === "depot" ? lireCond("d") : undefined;
+    modifier((d) => {
+      for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: dep.sens, qte: n, date: dep.date, ...(dep.sens === "depot" ? { cond } : {}) });
+      if (dep.sens === "depot") tampon(d.boutiques[b.id]).cond = cond;  // proposées au prochain dépôt
+    });
     const n = ids.reduce((s, [, x]) => s + x, 0);
     S.depot = null; fermer();
     toast(dep.sens === "depot" ? `${pluriel(n, "marque-page")} déposé${n > 1 ? "s" : ""}` : `${pluriel(n, "marque-page")} repris`);
   },
-  "editer-modele": (el) => panneauModele(el.dataset.id, el.dataset.retour),
+  "editer-modele": (el) => { garderCondDepot(); panneauModele(el.dataset.id, el.dataset.retour); },
   teinte: (el) => { $$(".teintes button").forEach((b) => b.classList.toggle("choisie", b === el)); $("#m-teinte").value = el.dataset.t; },
   "valider-modele": (el) => {
     const nom = $("#m-nom").value.trim(), couleur = $("#m-couleur").value.trim().toLowerCase(), prix = arrondi($("#m-prix").value);
@@ -1053,21 +1092,13 @@ const A = {
     modifier((d) => { tampon(d.modeles[el.dataset.id]).supprime = true; }); fermer();
   },
   "editer-boutique": (el) => panneauBoutique(el.dataset.id),
-  "ajout-cond": () => {
-    const type = $("#c-type").value, val = arrondi($("#c-val").value), depuis = $("#c-depuis").value || aujourdhui();
-    if (!(val > 0)) { toast("Indique une valeur"); return; }
-    S.conds = S.conds.filter((c) => c.depuis !== depuis);
-    S.conds.push(type === "fixe" ? { depuis, type, montant: val } : { depuis, type, taux: val });
-    $("#c-val").value = ""; panneauBoutique.redessiner();
-  },
-  "suppr-cond": (el) => { S.conds.splice(+el.dataset.i, 1); panneauBoutique.redessiner(); },
   "valider-boutique": (el) => {
     const nom = $("#b-nom").value.trim();
     if (!nom) { toast("Donne un nom à la boutique"); return; }
     modifier((d) => {
       const id = el.dataset.id || nid();
       d.boutiques[id] = tampon({ ...(d.boutiques[id] || { id }), nom, adresse: $("#b-adresse").value.trim(), email_compta: $("#b-email").value.trim(),
-        materiel: $("#b-materiel").value.trim(), rythme: +$("#b-rythme").value || 0, conditions: S.conds });
+        materiel: $("#b-materiel").value.trim(), rythme: +$("#b-rythme").value || 0, cond: lireCond("b") });
       if (!S.boutique) S.boutique = id;
     });
     fermer();
@@ -1088,8 +1119,8 @@ const A = {
     modifier((d) => {
       for (const [mid, compte] of Object.entries(S.compte || {})) {
         const ecart = compte - (parModele[mid]?.reste || 0), m = d.modeles[mid];
-        if (ecart < 0) { ventes -= ecart; ajouterMouvement(d, { boutique: b.id, modele: mid, type: "vente", qte: -ecart, date, pu: m.prix, part: partCreatrice(b, m, date), note: "point" }); }
-        if (ecart > 0) { plus += ecart; ajouterMouvement(d, { boutique: b.id, modele: mid, type: "depot", qte: ecart, date, note: "correction au point" }); }
+        if (ecart < 0) { ventes -= ecart; ajouterMouvement(d, { boutique: b.id, modele: mid, type: "vente", qte: -ecart, date, pu: m.prix, note: "point" }); }
+        if (ecart > 0) { plus += ecart; ajouterMouvement(d, { boutique: b.id, modele: mid, type: "depot", qte: ecart, date, cond: condDefaut(b), note: "correction au point" }); }
       }
       tampon(d.boutiques[b.id]).dernier_point = date;
     });
