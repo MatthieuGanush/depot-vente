@@ -77,6 +77,7 @@ public class Accueil extends Activity {
         String ec = p.getString("etatConnexion", ""), compte = p.getString("compte", ""), souci = p.getString("souci", "");
         String t;
         if (ec.equals("en cours")) t = "Connexion en cours dans Chrome…";
+        else if (ec.equals("presque")) t = "Connexion presque finie…";
         else if (Donnees.connecte(this)) {
             Donnees.Etat e = Donnees.etat(Donnees.lire(this), p.getString("boutique", ""));
             t = "✓ Relié au Drive" + (compte.isEmpty() ? "" : " (" + compte + ")")
@@ -93,7 +94,11 @@ public class Accueil extends Activity {
     @Override protected void onResume() {
         super.onResume();
         Synchro.planifier(this);
-        if (Donnees.connecte(this)) Synchro.maintenant(this);
+        if (!Donnees.prefs(this).getString("code", "").isEmpty()) new Thread(() -> {
+            try { Google.finir(this); }
+            catch (Exception e) { Donnees.prefs(this).edit().putString("etatConnexion", "échec : " + e.getMessage()).apply(); }
+        }).start();
+        else if (Donnees.connecte(this)) Synchro.maintenant(this);
         Widget.redessiner(this);
         minuterie.post(boucle);
     }

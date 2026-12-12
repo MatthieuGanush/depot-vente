@@ -105,17 +105,34 @@ class Google {
             out.flush();
         }
         if (code == null) { Donnees.prefs(c).edit().putString("etatConnexion", "annulée" + (erreur == null ? "" : " (" + erreur + ")")).apply(); return; }
+        // L'échange se fait au retour dans l'appli : en arrière-plan (derrière Chrome),
+        // certains téléphones coupent Internet aux applis.
+        Donnees.prefs(c).edit().putString("etatConnexion", "presque").putString("code", code).putString("verif", verif)
+            .putString("retour", retour).putLong("codeQuand", System.currentTimeMillis()).commit();
+        try { finir(c); } catch (Exception e) { Log.i("DepotVente", "échange remis au retour dans l'appli : " + e.getMessage()); }
+    }
+
+    /** Termine la connexion si un code attend (appelé au retour dans l'appli). */
+    static synchronized void finir(Context c) throws Exception {
+        SharedPreferences p = Donnees.prefs(c);
+        String code = p.getString("code", ""), verif = p.getString("verif", ""), retour = p.getString("retour", "");
+        if (code.isEmpty()) return;
+        if (System.currentTimeMillis() - p.getLong("codeQuand", 0) > 9 * 60_000L) {
+            p.edit().remove("code").putString("etatConnexion", "trop longue : recommence").apply();
+            return;
+        }
+        JSONObject cl = client(c);
         String corps = "grant_type=authorization_code&code=" + enc(code) + "&code_verifier=" + verif + "&redirect_uri=" + enc(retour)
             + "&client_id=" + enc(cl.getString("client_id")) + "&client_secret=" + enc(cl.getString("client_secret"));
         JSONObject r = new JSONObject(Donnees.appel("POST", "https://oauth2.googleapis.com/token", null, corps));
         String email = "";
         try {  // l'adresse du compte, lue dans le jeton d'identité
-            String[] p = r.optString("id_token").split("\\.");
-            email = new JSONObject(new String(Base64.decode(p[1], Base64.URL_SAFE), StandardCharsets.UTF_8)).optString("email");
+            String[] jwt = r.optString("id_token").split("\\.");
+            email = new JSONObject(new String(Base64.decode(jwt[1], Base64.URL_SAFE), StandardCharsets.UTF_8)).optString("email");
         } catch (Exception e) { /* pas grave */ }
         acces = r.getString("access_token");
         expire = System.currentTimeMillis() + r.optLong("expires_in", 3600) * 1000;
-        SharedPreferences.Editor ed = Donnees.prefs(c).edit().putString("etatConnexion", "").putString("compte", email).remove("fichier");
+        SharedPreferences.Editor ed = p.edit().putString("etatConnexion", "").putString("compte", email).remove("fichier").remove("code").remove("verif");
         if (!r.optString("refresh_token").isEmpty()) ed.putString("refresh", r.getString("refresh_token"));
         ed.commit();
         Synchro.maintenant(c);
