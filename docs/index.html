@@ -574,7 +574,7 @@ VUES.stock = () => {
       <span class="pastille" style="background:${esc(m.teinte)}"></span>
       <button class="nom" data-a="detail" data-id="${m.id}"><b>${esc(m.nom)}${e.reste <= 0 ? `<span class="epuise">épuisé</span>` : ""}</b><span>${esc(m.couleur)} · ${euro(m.prix)} · ${e.depose} déposés, ${e.vendu} vendus</span></button>
       <div class="reste ${e.reste <= 0 ? "zero" : ""}"><b>${e.reste}</b><span>en boutique</span></div>
-      <div class="actions"><button class="btn" data-a="vendu" data-id="${m.id}" ${e.reste <= 0 ? "disabled" : ""} title="Un marque-page vendu">−1 vendu</button></div>
+      <div class="actions"><button class="btn" data-a="vendu" data-id="${m.id}" ${e.reste <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button></div>
     </div>`;
   }).join("")}</div>`;
   return h;
@@ -764,7 +764,7 @@ function panneauDetail(id) {
   const { parVente, lots } = allocation(b.id);
   panneau(`<div style="display:flex;gap:12px;align-items:center"><span class="pastille" style="width:40px;height:40px;background:${esc(m.teinte)}"></span><div><h2 style="margin:0">${esc(m.nom)}</h2><span class="muted">${esc(m.couleur)} · ${euro(m.prix)}</span></div></div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><small>En boutique</small><b>${e.reste ?? 0}</b></div><div class="chiffre"><small>Vendus</small><b>${e.vendu ?? 0}</b></div><div class="chiffre"><small>Pour toi</small><b>${euro(e.part || 0)}</b></div></div>
-    <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""}>−1 vendu</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
+    <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
     <h3 style="margin-top:18px">Mouvements</h3>
     <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : ""}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
