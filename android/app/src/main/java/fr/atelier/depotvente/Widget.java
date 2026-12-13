@@ -89,7 +89,7 @@ public class Widget extends AppWidgetProvider {
             RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.ligne);
             r.setInt(R.id.pastille, "setColorFilter", l.teinte);
             r.setTextViewText(R.id.nom, l.nom);
-            r.setTextViewText(R.id.detail, l.couleur + (l.reste <= 0 ? " · épuisé" : ""));
+            r.setTextViewText(R.id.detail, detail(l));
             r.setTextViewText(R.id.reste, String.valueOf(l.reste));
             r.setTextColor(R.id.reste, c.getColor(l.reste <= 0 ? R.color.rouge : R.color.texte));
             r.setViewVisibility(R.id.moins, l.reste > 0 ? View.VISIBLE : View.INVISIBLE);
@@ -118,6 +118,18 @@ public class Widget extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.pied, action(c, 5, "actualiser"));
         }
         return v;
+    }
+
+    /** Sous le nom : la couleur, puis les ventes du modèle (« 5 vendus · 2 à facturer »). */
+    private static String detail(Donnees.Ligne l) {
+        StringBuilder t = new StringBuilder(l.couleur);
+        if (l.vendu > 0) {
+            if (t.length() > 0) t.append(" · ");
+            t.append(l.vendu).append(l.vendu > 1 ? " vendus" : " vendu");
+            if (l.nonFact > 0) t.append(" · ").append(l.nonFact).append(" à facturer");
+        }
+        if (l.reste <= 0) t.append(" · épuisé");
+        return t.toString();
     }
 
     private static String pied(Context c) {

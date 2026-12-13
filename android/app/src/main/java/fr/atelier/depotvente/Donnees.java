@@ -194,7 +194,7 @@ class Donnees {
     }
 
     // ---------- calculs (les mêmes que l'appli web) ------------------------------------------------------
-    static class Ligne { String id, nom, couleur; int teinte, depose, vendu, reste; }
+    static class Ligne { String id, nom, couleur; int teinte, depose, vendu, reste, nonFact; }
     static class Etat { String boutique = "", nomBoutique = ""; int nbBoutiques; List<Ligne> lignes = new ArrayList<>(); double aFacturer; int nonFact, enBoutique; }
 
     private static List<JSONObject> actifs(JSONObject coll) {
@@ -277,7 +277,7 @@ class Donnees {
                 if (k > 0) { lot[0] = (Integer) lot[0] - k; n -= k; part += k * partDe((JSONObject) lot[1], pu); }
             }
             if (n > 0) part += n * partDe(condDefaut(b), pu);
-            if (type.equals("vente") && !factures.contains(m.optString("id"))) { e.aFacturer += part; e.nonFact += qte; }
+            if (type.equals("vente") && !factures.contains(m.optString("id"))) { e.aFacturer += part; e.nonFact += qte; l.nonFact += qte; }
         }
         for (Map.Entry<String, Ligne> x : lignes.entrySet()) {
             Ligne l = x.getValue();
