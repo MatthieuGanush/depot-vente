@@ -636,7 +636,7 @@ VUES.historique = () => {
   const fact = ventesFacturees();
   const al = allocation(b.id).parVente;
   const ms = mouvements(b.id).reverse();
-  let h = entete("Historique", "Tout ce qui a été enregistré. Une erreur ? La croix l'efface (sauf une vente déjà facturée).");
+  let h = entete("Historique", "Tout ce qui a été enregistré. Une erreur ? La croix l'efface (sauf une vente déjà facturée), le crayon ✎ modifie un dépôt : ce qui te revient par pièce, les quantités.");
   if (!ms.length) return h + `<div class="carte vide">Rien pour l'instant.</div>`;
   let jour = "";
   const libs = { depot: "déposé", vente: "vendu", retour: "repris" };
@@ -646,6 +646,7 @@ VUES.historique = () => {
     h += `<div class="mvt"><span class="pastille" style="width:16px;height:16px;background:${esc(mo?.teinte || "#999")}"></span>
       <span class="q ${m.type}">${m.type === "vente" ? "−" : m.type === "depot" ? "+" : "↩"}${m.qte}</span>
       <span class="nom">${esc(nomModele(mo))} <span class="muted petit">${m.motif === "defectueux" ? "défectueux, retiré de la vente" : libs[m.type]}${m.type === "vente" ? ` · ${euro(partVente(al, m.id))} pour toi` : m.type === "depot" ? ` · ${esc(texteCondition(condDepot(m)))}` : ""}${m.note ? " · " + esc(m.note) : ""}</span></span>
+      ${m.type === "depot" ? `<button class="x" data-a="editer-depot" data-date="${m.date}" title="Modifier ce dépôt (conditions, quantités)">✎</button>` : ""}
       ${fact.has(m.id) ? `<span class="badge">facturé</span>` : `<button class="x" data-a="effacer-mvt" data-id="${m.id}" title="Effacer">✕</button>`}</div>`;
   }
   return h + `</div>`;
@@ -731,6 +732,36 @@ function panneauDepot() {
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="valider-depot">Enregistrer</button></div>`);
 }
 
+// modifier un dépôt déjà fait : toutes les lignes « dépôt » de ce jour dans la boutique
+function panneauEditerDepot(date) {
+  const b = boutique();
+  const deps = mouvements(b.id).filter((x) => x.type === "depot" && x.date === date);
+  if (!deps.length) { fermer(); return; }
+  const conds = new Set(deps.map((x) => JSON.stringify(condDepot(x))));
+  const fact = ventesFacturees(), { parVente } = allocation(b.id);
+  const lotsFactures = new Set();
+  for (const [vid, ps] of Object.entries(parVente)) if (fact.has(vid)) for (const p of ps) if (p.lot) lotsFactures.add(p.lot);
+  const avant = etat(b.id).t.aFacturer;
+  S.editDepot = { date, avant };
+  panneau(`<h2>Dépôt du ${dateFr(date)}</h2>
+    <p class="muted petit">${esc(b.nom)} · tout ce qui a été vendu sur ce dépôt est recalculé avec ces conditions.</p>
+    ${conds.size > 1 ? `<div class="alerte">✎ <span>Les modèles de ce dépôt avaient des conditions différentes : celles choisies ici s'appliqueront à tous.</span></div>` : ""}
+    ${deps.some((x) => lotsFactures.has(x.id)) ? `<div class="alerte">⚑ <span>Une partie des ventes de ce dépôt est déjà sur une facture : les factures déjà faites ne changent pas, seul le reste à facturer est recalculé.</span></div>` : ""}
+    <h3 style="margin-top:12px">Ce qui te revient</h3>
+    ${editeurCond("e", condDepot(deps[0]))}
+    <p class="muted petit" id="e-exemple"></p>
+    <h3 style="margin-top:16px">Quantités déposées</h3>
+    <div class="liste-choix">${deps.map((x) => { const m = D.modeles[x.modele]; return `<div class="ligne">
+      <span class="pastille" style="background:${esc(m?.teinte || "#999")}"></span>
+      <div class="nom"><b>${esc(m?.nom || "?")}</b><span>${esc(m?.couleur || "")}</span></div>
+      <div class="pas"><button data-a="qedit" data-d="-1">−</button><input type="number" inputmode="numeric" min="0" value="${x.qte}" data-mvt="${x.id}"><button data-a="qedit" data-d="1">+</button></div>
+    </div>`; }).join("")}</div>
+    <label>Date du dépôt</label><input type="date" id="e-date" value="${date}">
+    <div class="pied"><button class="btn" data-a="fermer">Annuler</button><button class="btn principal" data-a="valider-edit-depot">Enregistrer</button></div>`);
+  const ex = () => { const c = lireCond("e"), pu = D.modeles[deps[0].modele]?.prix || 0; $("#e-exemple").textContent = `Exemple : un marque-page vendu ${euro(pu)} → ${euro(partDe(c, pu))} pour toi.`; };
+  $("#e-type").addEventListener("change", ex); $("#e-val").addEventListener("input", ex); ex();
+}
+
 function panneauModele(id, retour) {
   const m = D.modeles[id] || { nom: "", couleur: "", prix: modeles()[0]?.prix || 14.9, teinte: "" };
   panneau(`<h2>${id ? "Modifier le modèle" : "Nouveau modèle"}</h2>
@@ -766,7 +797,7 @@ function panneauDetail(id) {
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><small>En boutique</small><b>${e.reste ?? 0}</b></div><div class="chiffre"><small>Vendus</small><b>${e.vendu ?? 0}</b></div><div class="chiffre"><small>Pour toi</small><b>${euro(e.part || 0)}</b></div></div>
     <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="defectueux" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Retirer de la vente un marque-page abîmé (il ne compte pas comme vendu)">Défectueux</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
     <h3 style="margin-top:18px">Mouvements</h3>
-    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : x.motif === "defectueux" ? "défectueux, retiré de la vente" : "repris"}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
+    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique · <button class="lien" data-a="editer-depot" data-date="${x.date}">modifier</button>` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : x.motif === "defectueux" ? "défectueux, retiré de la vente" : "repris"}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
 }
 
@@ -1100,6 +1131,22 @@ const A = {
     modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "retour", motif: "defectueux", qte: 1, date: aujourdhui() }); });
     panneauDetail(m.id);
     toast(`${nomModele(m)} : 1 défectueux retiré de la vente`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
+  },
+  "editer-depot": (el) => panneauEditerDepot(el.dataset.date),
+  qedit: (el) => { const i = el.parentNode.querySelector("input"); i.value = Math.max(0, (+i.value || 0) + +el.dataset.d); },
+  "valider-edit-depot": () => {
+    const b = boutique(), cond = lireCond("e"), date = $("#e-date").value || S.editDepot.date;
+    const qs = $$("#panneau [data-mvt]").map((i) => [i.dataset.mvt, Math.max(0, Math.round(+i.value || 0))]);
+    modifier((d) => {
+      for (const [id, q] of qs) {
+        const x = tampon(d.mouvements[id]);
+        if (q === 0) { x.supprime = true; continue; }
+        x.qte = q; x.cond = cond; x.date = date;
+      }
+    });
+    const apres = etat(b.id).t.aFacturer, avant = S.editDepot.avant;
+    S.editDepot = null; fermer();
+    toast(apres !== avant ? `Dépôt modifié · à facturer : ${euro(avant)} → ${euro(apres)}` : "Dépôt modifié");
   },
   "annuler-toast": () => { toast.annuler?.(); toast.annuler = null; $("#toast").classList.add("cache"); },
   detail: (el) => panneauDetail(el.dataset.id),
