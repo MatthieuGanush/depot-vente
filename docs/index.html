@@ -324,9 +324,9 @@ function etat(bid) {
   const parModele = {};
   const t = { depose: 0, vendu: 0, reste: 0, ventes: 0, part: 0, aFacturer: 0, nonFact: 0, nonFactIds: [] };
   for (const m of mouvements(bid)) {
-    const e = parModele[m.modele] ??= { depose: 0, vendu: 0, reste: 0, ventes: 0, part: 0, derniere: "" };
+    const e = parModele[m.modele] ??= { depose: 0, vendu: 0, reste: 0, ventes: 0, part: 0, derniere: "", defect: 0 };
     if (m.type === "depot") { e.depose += m.qte; t.depose += m.qte; }
-    else if (m.type === "retour") { e.depose -= m.qte; t.depose -= m.qte; }
+    else if (m.type === "retour") { e.depose -= m.qte; t.depose -= m.qte; if (m.motif === "defectueux") e.defect += m.qte; }
     else if (m.type === "vente") {
       e.vendu += m.qte; t.vendu += m.qte; e.derniere = m.date;
       const pu = m.pu ?? D.modeles[m.modele]?.prix ?? 0, part = partVente(parVente, m.id);
@@ -572,7 +572,7 @@ VUES.stock = () => {
     const e = parModele[m.id];
     return `<div class="ligne">
       <span class="pastille" style="background:${esc(m.teinte)}"></span>
-      <button class="nom" data-a="detail" data-id="${m.id}"><b>${esc(m.nom)}${e.reste <= 0 ? `<span class="epuise">épuisé</span>` : ""}</b><span>${esc(m.couleur)} · ${euro(m.prix)} · ${e.depose} déposés, ${e.vendu} vendus</span></button>
+      <button class="nom" data-a="detail" data-id="${m.id}"><b>${esc(m.nom)}${e.reste <= 0 ? `<span class="epuise">épuisé</span>` : ""}</b><span>${esc(m.couleur)} · ${euro(m.prix)} · ${e.depose} déposés, ${e.vendu} vendus${e.defect ? ` · ${e.defect} défectueux retiré${e.defect > 1 ? "s" : ""}` : ""}</span></button>
       <div class="reste ${e.reste <= 0 ? "zero" : ""}"><b>${e.reste}</b><span>en boutique</span></div>
       <div class="actions"><button class="btn" data-a="vendu" data-id="${m.id}" ${e.reste <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button></div>
     </div>`;
@@ -645,7 +645,7 @@ VUES.historique = () => {
     const mo = D.modeles[m.modele];
     h += `<div class="mvt"><span class="pastille" style="width:16px;height:16px;background:${esc(mo?.teinte || "#999")}"></span>
       <span class="q ${m.type}">${m.type === "vente" ? "−" : m.type === "depot" ? "+" : "↩"}${m.qte}</span>
-      <span class="nom">${esc(nomModele(mo))} <span class="muted petit">${libs[m.type]}${m.type === "vente" ? ` · ${euro(partVente(al, m.id))} pour toi` : m.type === "depot" ? ` · ${esc(texteCondition(condDepot(m)))}` : ""}${m.note ? " · " + esc(m.note) : ""}</span></span>
+      <span class="nom">${esc(nomModele(mo))} <span class="muted petit">${m.motif === "defectueux" ? "défectueux, retiré de la vente" : libs[m.type]}${m.type === "vente" ? ` · ${euro(partVente(al, m.id))} pour toi` : m.type === "depot" ? ` · ${esc(texteCondition(condDepot(m)))}` : ""}${m.note ? " · " + esc(m.note) : ""}</span></span>
       ${fact.has(m.id) ? `<span class="badge">facturé</span>` : `<button class="x" data-a="effacer-mvt" data-id="${m.id}" title="Effacer">✕</button>`}</div>`;
   }
   return h + `</div>`;
@@ -764,9 +764,9 @@ function panneauDetail(id) {
   const { parVente, lots } = allocation(b.id);
   panneau(`<div style="display:flex;gap:12px;align-items:center"><span class="pastille" style="width:40px;height:40px;background:${esc(m.teinte)}"></span><div><h2 style="margin:0">${esc(m.nom)}</h2><span class="muted">${esc(m.couleur)} · ${euro(m.prix)}</span></div></div>
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><small>En boutique</small><b>${e.reste ?? 0}</b></div><div class="chiffre"><small>Vendus</small><b>${e.vendu ?? 0}</b></div><div class="chiffre"><small>Pour toi</small><b>${euro(e.part || 0)}</b></div></div>
-    <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
+    <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="defectueux" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Retirer de la vente un marque-page abîmé (il ne compte pas comme vendu)">Défectueux</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
     <h3 style="margin-top:18px">Mouvements</h3>
-    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : ""}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
+    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : x.motif === "defectueux" ? "défectueux, retiré de la vente" : "repris"}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
 }
 
@@ -1093,6 +1093,13 @@ const A = {
     modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "depot", qte: 1, date: aujourdhui(), cond: condDefaut(b) }); });
     panneauDetail(m.id);
     toast(`${nomModele(m)} : 1 déposé`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
+  },
+  defectueux: (el) => {
+    const b = boutique(), m = D.modeles[el.dataset.id];
+    let id;
+    modifier((d) => { id = ajouterMouvement(d, { boutique: b.id, modele: m.id, type: "retour", motif: "defectueux", qte: 1, date: aujourdhui() }); });
+    panneauDetail(m.id);
+    toast(`${nomModele(m)} : 1 défectueux retiré de la vente`, () => modifier((d) => { tampon(d.mouvements[id]).supprime = true; }));
   },
   "annuler-toast": () => { toast.annuler?.(); toast.annuler = null; $("#toast").classList.add("cache"); },
   detail: (el) => panneauDetail(el.dataset.id),
