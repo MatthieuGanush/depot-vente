@@ -275,7 +275,10 @@ const actifs = (coll) => Object.values(coll).filter((x) => !x.supprime);
 const boutiques = () => actifs(D.boutiques).sort((a, b) => a.nom.localeCompare(b.nom));
 const modeles = () => actifs(D.modeles).sort((a, b) => a.nom.localeCompare(b.nom) || a.couleur.localeCompare(b.couleur));
 const mouvements = (bid) => actifs(D.mouvements).filter((m) => !bid || m.boutique === bid).sort((a, b) => a.date.localeCompare(b.date) || a.cree - b.cree);
-const factures = (bid) => actifs(D.factures).filter((f) => !bid || f.boutique === bid).sort((a, b) => b.numero.localeCompare(a.numero));
+// les plus récentes d'abord ; le même jour, l'avoir au-dessus de la facture qu'il annule
+const factures = (bid) => actifs(D.factures).filter((f) => !bid || f.boutique === bid)
+  .sort((a, b) => b.date.localeCompare(a.date) || (b.type === "avoir") - (a.type === "avoir") || b.numero.localeCompare(a.numero));
+const estAvoir = (f) => f?.type === "avoir";
 const nomModele = (m) => m ? `${m.nom}${m.couleur ? " · " + m.couleur : ""}` : "Modèle supprimé";
 const boutique = () => D.boutiques[S.boutique];
 
@@ -623,8 +626,8 @@ VUES.factures = () => {
   const fs = factures(b.id);
   h += `<div class="titre-liste"><h2>Factures émises</h2></div>`;
   h += fs.length ? `<div class="lignes">${fs.map((f) => `<div class="facture">
-      <div class="nom"><b>${esc(f.numero)}</b> <span class="muted">· ${dateFr(f.date)}</span><br><span class="muted petit">${pluriel(f.lignes.reduce((s, l) => s + l.qte, 0), "marque-page")} · ${euro(f.total)}</span></div>
-      ${f.annulee ? `<span class="badge barre">annulée</span>` : f.envois?.length ? `<span class="badge ok">envoyée le ${dateFr(f.envois.at(-1).le.slice(0, 10), true)}</span>` : `<span class="badge">pas envoyée</span>`}
+      <div class="nom"><b>${estAvoir(f) ? "Avoir " : ""}${esc(f.numero)}</b> <span class="muted">· ${dateFr(f.date)}</span><br><span class="muted petit">${pluriel(f.lignes.reduce((s, l) => s + l.qte, 0), "marque-page")} · ${euro(f.total)}</span></div>
+      ${f.avoir ? `<span class="badge barre">annulée par l'avoir ${esc(D.factures[f.avoir]?.numero || "")}</span>` : f.annulee ? `<span class="badge barre">annulée</span>` : f.envois?.length ? `<span class="badge ok">${estAvoir(f) ? "envoyé" : "envoyée"} le ${dateFr(f.envois.at(-1).le.slice(0, 10), true)}</span>` : `<span class="badge">${estAvoir(f) ? "pas envoyé" : "pas envoyée"}</span>`}
       <button class="btn" data-a="voir-facture" data-id="${f.id}">Ouvrir</button></div>`).join("")}</div>`
     : `<div class="carte vide">Aucune facture pour l'instant.</div>`;
   return h;
@@ -852,25 +855,48 @@ async function creerFacture() {
   if (S.mode === "drive") rangerPdf(id).catch(() => {});
 }
 
+// une facture envoyée s'annule par un avoir : numéroté à part (A2026-001), du même montant en négatif
+async function faireAvoir(fid) {
+  const date = aujourdhui(), an = date.slice(0, 4), cle = "A" + an;
+  if (S.mode === "drive" && valide(jeton)) { await synchro(); }
+  const f = D.factures[fid];
+  if (!f || f.annulee || estAvoir(f)) { fermer(); return; }
+  let id;
+  modifier((d) => {
+    d.compteurs[cle] = (d.compteurs[cle] || 0) + 1;
+    id = nid();
+    d.factures[id] = tampon({
+      id, type: "avoir", numero: `A${an}-${String(d.compteurs[cle]).padStart(3, "0")}`, date, boutique: f.boutique,
+      facture: fid, facture_numero: f.numero, facture_date: f.date, mouvements: [], lignes: f.lignes, total: -f.total,
+      periode: f.periode, emetteur: f.emetteur, client: f.client, envois: [],
+    });
+    const x = tampon(d.factures[fid]); x.annulee = true; x.avoir = id;
+  });
+  panneauFacture(id);
+  if (S.mode === "drive") rangerPdf(id).catch(() => {});
+}
+
 function panneauFacture(id) {
   const f = D.factures[id], b = D.boutiques[f.boutique];
   const dest = f.envois?.at(-1)?.a || b?.email_compta || "";
-  panneau(`<h2>Facture ${esc(f.numero)}</h2>
-    <p class="muted">${dateFr(f.date)} · ${esc(f.client.nom)}${f.annulee ? " · <b>annulée</b>" : ""}</p>
+  panneau(`<h2>${estAvoir(f) ? "Avoir" : "Facture"} ${esc(f.numero)}</h2>
+    <p class="muted">${dateFr(f.date)} · ${esc(f.client.nom)}${estAvoir(f) ? ` · annule la facture ${esc(f.facture_numero)}` : f.avoir ? ` · <b>annulée par l'avoir ${esc(D.factures[f.avoir]?.numero || "")}</b>` : f.annulee ? " · <b>annulée</b>" : ""}</p>
     <table><tr><th>Désignation</th><th class="d">Qté</th><th class="d">Total</th></tr>
       ${f.lignes.map((l) => `<tr><td>${esc(l.libelle)}<br><span class="muted petit">${euro(l.pu)} l'unité</span></td><td class="d">${l.qte}</td><td class="d">${euro(l.total)}</td></tr>`).join("")}
-      <tr class="total"><td>Total à payer</td><td></td><td class="d">${euro(f.total)}</td></tr></table>
+      <tr class="total"><td>${estAvoir(f) ? "Total de l'avoir" : "Total à payer"}</td><td></td><td class="d">${euro(f.total)}</td></tr></table>
     ${f.envois?.length ? `<p class="muted petit">Envoyée : ${f.envois.map((e) => `${esc(e.a)} le ${dateFr(e.le.slice(0, 10))}`).join(" ; ")}</p>` : ""}
     ${f.annulee ? "" : `<label>Envoyer à</label><input id="f-dest" type="email" value="${esc(dest)}" placeholder="compta@…">
     <label>Message</label><textarea id="f-msg" rows="4">${esc(messageFacture(f))}</textarea>`}
     <div class="rang">
       ${f.annulee ? "" : `<button class="btn principal" data-a="envoyer-facture" data-id="${id}">Envoyer par e-mail</button>`}
       <button class="btn" data-a="pdf-facture" data-id="${id}">Télécharger le PDF</button>
-      ${f.annulee || f.envois?.length ? "" : `<button class="btn danger" data-a="annuler-facture" data-id="${id}">Annuler cette facture</button>`}
+      ${f.annulee || estAvoir(f) || f.envois?.length ? "" : `<button class="btn danger" data-a="annuler-facture" data-id="${id}">Annuler cette facture</button>`}
+      ${!f.annulee && !estAvoir(f) && f.envois?.length ? `<button class="btn danger" data-a="faire-avoir" data-id="${id}" title="Une facture envoyée ne peut pas disparaître : l'avoir l'annule">Faire un avoir</button>` : ""}
     </div>
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
 }
 function messageFacture(f) {
+  if (estAvoir(f)) return `Bonjour,\n\nVeuillez trouver ci-joint l'avoir ${f.numero}, qui annule la facture ${f.facture_numero} : cette facture n'est pas due. Une facture corrigée suivra.\n\nBien cordialement,\n${f.emetteur.nom || ""}`;
   return `Bonjour,\n\nVeuillez trouver ci-joint la facture ${f.numero} du ${dateFr(f.date)}, d'un montant de ${euro(f.total)}, pour les marque-pages vendus en dépôt-vente.\n\nBien cordialement,\n${f.emetteur.nom || ""}`;
 }
 
@@ -887,25 +913,28 @@ const CUIR = [154, 86, 41], ENCRE = [43, 36, 31], GRIS = [133, 118, 106];
 
 async function pdfFacture(f) {
   const { doc, T } = await nouveauPdf();
-  const e = f.emetteur;
+  const e = f.emetteur, av = estAvoir(f), annulee = `${f.facture_numero} du ${dateFr(f.facture_date)}`;
   doc.setFillColor(...CUIR); doc.rect(0, 0, 210, 6, "F");
   doc.setTextColor(...ENCRE); doc.setFont("helvetica", "bold"); doc.setFontSize(15); T(e.nom || "", 18, 24);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...GRIS);
   let y = 30;
   for (const l of [...(e.adresse || "").split("\n"), e.telephone && "Tél. " + e.telephone, e.email, e.siret ? "SIRET " + e.siret : "SIRET en cours d'attribution"].filter(Boolean)) { T(l, 18, y); y += 4.6; }
-  doc.setTextColor(...CUIR); doc.setFont("helvetica", "bold"); doc.setFontSize(24); T("FACTURE", 192, 26, { align: "right" });
+  doc.setTextColor(...CUIR); doc.setFont("helvetica", "bold"); doc.setFontSize(24); T(av ? "AVOIR" : "FACTURE", 192, 26, { align: "right" });
   doc.setTextColor(...ENCRE); doc.setFontSize(10); doc.setFont("helvetica", "normal");
   T(`N° ${f.numero}`, 192, 33, { align: "right" }); T(`Date : ${dateFr(f.date)}`, 192, 38, { align: "right" });
-  T(`Échéance : ${dateFr(f.date)}`, 192, 43, { align: "right" });
+  T(av ? `Sur la facture ${f.facture_numero}` : `Échéance : ${dateFr(f.date)}`, 192, 43, { align: "right" });
   y = Math.max(y, 50) + 6;
   doc.setDrawColor(...CUIR); doc.setLineWidth(.3); doc.roundedRect(110, y, 82, 30, 2, 2);
-  doc.setFontSize(8.5); doc.setTextColor(...GRIS); T("FACTURÉ À", 115, y + 6);
+  doc.setFontSize(8.5); doc.setTextColor(...GRIS); T(av ? "CLIENT" : "FACTURÉ À", 115, y + 6);
   doc.setFontSize(10.5); doc.setTextColor(...ENCRE); doc.setFont("helvetica", "bold"); T(f.client.nom, 115, y + 12);
   doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
   (f.client.adresse || "").split("\n").slice(0, 3).forEach((l, i) => T(l, 115, y + 17.5 + i * 4.6));
   y += 42;
-  doc.setFontSize(10); T(`Objet : dépôt-vente de marque-pages en cuir, ventes du ${dateFr(f.periode[0])} au ${dateFr(f.periode[1])}.`, 18, y);
-  y += 8;
+  doc.setFontSize(10);
+  const objet = doc.splitTextToSize(pdfTxt(av ? `Objet : avoir annulant la facture ${annulee} (dépôt-vente de marque-pages en cuir, ventes du ${dateFr(f.periode[0])} au ${dateFr(f.periode[1])}).`
+    : `Objet : dépôt-vente de marque-pages en cuir, ventes du ${dateFr(f.periode[0])} au ${dateFr(f.periode[1])}.`), 174);
+  doc.text(objet, 18, y);
+  y += 3.4 + objet.length * 4.6;
   doc.setFillColor(239, 230, 216); doc.rect(18, y, 174, 8, "F");
   doc.setFont("helvetica", "bold"); doc.setFontSize(9);
   T("Désignation", 21, y + 5.4); T("Qté", 128, y + 5.4, { align: "right" }); T("Prix unitaire", 160, y + 5.4, { align: "right" }); T("Total", 189, y + 5.4, { align: "right" });
@@ -917,10 +946,10 @@ async function pdfFacture(f) {
   y += 12;
   doc.setFillColor(...CUIR); doc.rect(120, y - 6, 72, 11, "F");
   doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(11);
-  T("Total à payer", 124, y + 1.2); T(pdfEuro(f.total), 189, y + 1.2, { align: "right" });
+  T(av ? "Total de l'avoir" : "Total à payer", 124, y + 1.2); T(pdfEuro(f.total), 189, y + 1.2, { align: "right" });
   doc.setTextColor(...ENCRE); doc.setFont("helvetica", "normal"); doc.setFontSize(9.5);
   y += 16;
-  const notes = [e.mention_tva, e.paiement, e.iban && "IBAN : " + e.iban,
+  const notes = av ? [e.mention_tva, `Cet avoir annule entièrement la facture ${annulee} : son montant n'est pas dû.`] : [e.mention_tva, e.paiement, e.iban && "IBAN : " + e.iban,
     "Pas d'escompte pour paiement anticipé. En cas de retard de paiement : pénalités au taux de 3 fois le taux d'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement (art. L441-10 du Code de commerce)."].filter(Boolean);
   for (const n of notes) { const ls = doc.splitTextToSize(pdfTxt(n), 174); doc.text(ls, 18, y); y += ls.length * 4.6 + 1.5; }
   doc.setFontSize(8); doc.setTextColor(...GRIS);
@@ -966,7 +995,7 @@ async function pdfFiche(b) {
   return doc;
 }
 
-const nomFichierFacture = (f) => `Facture-${f.numero}.pdf`;
+const nomFichierFacture = (f) => `${estAvoir(f) ? "Avoir" : "Facture"}-${f.numero}.pdf`;
 async function telecharger(doc, nom) { doc.save(nom); }
 
 async function rangerPdf(id) {
@@ -975,7 +1004,7 @@ async function rangerPdf(id) {
   const doc = await pdfFacture(f);
   const racine = await dossier("dossier", "Dépôt-vente");
   const dos = await dossier("factures", "Factures", racine);
-  const r = await creerFichier({ name: nomFichierFacture(f), parents: [dos], appProperties: { depotVente: "facture-" + f.numero } }, doc.output("blob"), "application/pdf");
+  const r = await creerFichier({ name: nomFichierFacture(f), parents: [dos], appProperties: { depotVente: (estAvoir(f) ? "avoir-" : "facture-") + f.numero } }, doc.output("blob"), "application/pdf");
   modifier((d) => { tampon(d.factures[id]).pdf = r.id; });
 }
 
@@ -991,7 +1020,7 @@ async function envoyerFacture(id) {
     const doc = await pdfFacture(f);
     const pdf = doc.output("datauristring").split(",")[1];
     const bd = "dv" + nid();
-    const sujet = `Facture ${f.numero} - ${f.emetteur.nom || "dépôt-vente"}`;
+    const sujet = `${estAvoir(f) ? "Avoir" : "Facture"} ${f.numero} - ${f.emetteur.nom || "dépôt-vente"}`;
     const mime = [`To: ${a}`, ...(f.emetteur.email ? [`Cc: ${f.emetteur.email}`] : []), `Subject: =?UTF-8?B?${b64texte(sujet)}?=`, "MIME-Version: 1.0",
       `Content-Type: multipart/mixed; boundary="${bd}"`, "", `--${bd}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
       b64texte(msg).replace(/.{76}/g, "$&\r\n"), `--${bd}`, `Content-Type: application/pdf; name="${nomFichierFacture(f)}"`,
@@ -1220,6 +1249,11 @@ const A = {
   "voir-facture": (el) => panneauFacture(el.dataset.id),
   "pdf-facture": async (el) => { try { const f = D.factures[el.dataset.id]; telecharger(await pdfFacture(f), nomFichierFacture(f)); } catch (e) { toast(e.message); } },
   "envoyer-facture": (el) => { if (S.mode !== "drive") { toast("Connecte-toi à Google (réglages) pour envoyer par e-mail"); return; } envoyerFacture(el.dataset.id); },
+  "faire-avoir": async (el) => {
+    if (!confirm("Faire un avoir ?\n\nCette facture a été envoyée, elle ne peut donc pas simplement disparaître : un avoir l'annule entièrement, et tu l'envoies à la boutique. Ses ventes redeviennent « à facturer », pour une facture corrigée.")) return;
+    el.disabled = true;
+    try { await faireAvoir(el.dataset.id); } catch (e) { toast("Problème : " + e.message); el.disabled = false; }
+  },
   "annuler-facture": (el) => {
     if (!confirm("Annuler cette facture ? Ses ventes redeviennent « à facturer ». Le numéro n'est pas réutilisé.")) return;
     modifier((d) => { tampon(d.factures[el.dataset.id]).annulee = true; }); fermer();
