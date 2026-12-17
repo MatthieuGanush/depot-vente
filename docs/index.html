@@ -514,6 +514,7 @@ async function synchro() {
     S.attente = false; ecrireLocal("dv-attente", null);
     ecrireLocal("dv-distant", JSON.stringify(S.distant));
     await synchroCouts();
+    rangerBonsEnAttente();
     await retenirCompte().catch(() => {});
   } catch (e) {
     S.erreur = e.message === "reconnexion" ? "" : e.message;
@@ -671,7 +672,7 @@ VUES.stock = () => {
   if (epuises.length) h += `<div class="alerte">⚑ <span><b>À réassortir :</b> ${epuises.map((m) => esc(nomModele(m))).join(", ")}</span></div>`;
   if (prochain && prochain <= ajouterJours(aujourdhui(), 7)) h += `<div class="alerte">⏰ <span><b>Point prévu</b> ${prochain < aujourdhui() ? "depuis le" : "le"} ${dateFr(prochain)}.</span> <button class="lien" data-a="aller" data-vue="point">Faire le point</button></div>`;
   const prep = prepares(b.id).reduce((n, m) => n + m.qte, 0);
-  if (prep) h += `<div class="alerte">✂ <span><b>Dépôt préparé :</b> ${pluriel(prep, "marque-page")}, pas encore en boutique.</span> <button class="lien" data-a="depot">Ouvrir</button></div>`;
+  if (prep) h += `<div class="alerte">✂ <span><b>Dépôt prévu :</b> ${pluriel(prep, "marque-page")}, pas encore en boutique.</span> <button class="lien" data-a="depot">Ouvrir</button></div>`;
   h += `<div class="titre-liste"><h2>Modèles en boutique</h2>
     <button class="btn" data-a="depot">＋ Déposer</button><button class="btn" data-a="retirer">↩ Retirer</button><button class="btn" data-a="bons">Bons</button><button class="btn" data-a="benefice">Mon bénéfice</button></div>`;
   if (!ms.length) h += `<div class="carte vide">Rien n'est encore déposé ici. <button class="lien" data-a="depot">Faire un dépôt</button></div>`;
@@ -839,8 +840,8 @@ function panneauDepot(sens) {
     ${ajout ? `<button class="lien" data-a="editer-modele" data-retour="depot" style="margin-top:10px">＋ Nouveau modèle</button>
     <h3 style="margin-top:16px">Conditions de ce dépôt</h3>${editeurCond("d", dep.cond !== undefined ? dep.cond : condDefaut(b))}` : ""}
     <label>Date ${ajout ? "du dépôt en boutique" : "du retrait"}</label><input type="date" value="${dep.date || aujourdhui()}" data-change="date-depot">
-    ${ajout ? `<p class="muted petit">Tu prépares à l'atelier ? « Garder pour plus tard » : le stock ne bouge pas. Une fois devant le présentoir, rouvre ce dépôt et touche « C'est en boutique ».</p>` : ""}
-    <div class="pied"><button class="btn" data-a="fermer">Fermer</button>${ajout ? `<button class="btn" data-a="preparer" style="white-space:normal">Garder pour plus tard</button>` : ""}<button class="btn principal" data-a="valider-depot" style="white-space:normal">${ajout ? "C'est en boutique" : "Retirer"}</button></div>`);
+    ${ajout ? `<p class="muted petit">« Dépôt prévu » : ce que tu vas apporter, le stock ne bouge pas. « Bon de dépôt », une fois les marque-pages sur le présentoir : ils entrent en stock, et le bon est créé, rangé dans ton Drive, à imprimer ou à envoyer.</p>` : ""}
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button>${ajout ? `<button class="btn" data-a="preparer" style="white-space:normal">Dépôt prévu</button>` : ""}<button class="btn principal" data-a="valider-depot" style="white-space:normal">${ajout ? "Bon de dépôt" : "Bon de retrait"}</button></div>`);
 }
 
 function panneauBon(date, type) {
@@ -849,7 +850,55 @@ function panneauBon(date, type) {
     <p class="muted petit">${esc(boutique().nom)} · seulement ce qui a été ${type === "depot" ? "déposé" : "retiré"} ce jour-là.</p>
     <table><tr><th>Modèle</th><th class="d">Quantité</th></tr>${x.lignes.map((l) => `<tr><td>${esc(nomModele(l.modele))}${l.defect ? ` <span class="muted petit">défectueux</span>` : ""}</td><td class="d">${l.qte}</td></tr>`).join("")}
     <tr class="total"><td>Total</td><td class="d">${x.total}</td></tr></table>
-    <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="pdf-bon" data-date="${date}" data-type="${type}">Éditer le bon (PDF)</button></div>`);
+    <p class="muted petit" id="bon-drive" data-cle="${cleBon(date, type)}">${etatBon(cleBon(date, type))}</p>
+    ${S.mode === "drive" ? `<label>Envoyer à</label><input id="bon-dest" type="email" value="${esc(boutique().email_bons || boutique().email_compta || "")}" placeholder="librairie@…">
+    <label>Message</label><textarea id="bon-msg" rows="4">${esc(`Bonjour,\n\nVeuillez trouver ci-joint le bon de ${type === "depot" ? "dépôt" : "retrait"} du ${dateFr(date)} : ${pluriel(x.total, "marque-page")} ${type === "depot" ? "déposé" : "retiré"}${x.total > 1 ? "s" : ""}.\n\nBien cordialement,\n${D.profil.nom || ""}`)}</textarea>
+    <div class="rang"><button class="btn" data-a="envoyer-bon" data-date="${date}" data-type="${type}">Envoyer par e-mail</button></div>` : ""}
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="pdf-bon" data-date="${date}" data-type="${type}">Imprimer (PDF)</button></div>`);
+}
+
+// Chaque bon est rangé dans le Drive, dossier « Bons » : un fichier par boutique, jour et sens, remplacé s'il change.
+// Ceux qui n'ont pas pu partir (pas de réseau, connexion expirée) attendent la prochaine synchronisation.
+const cleBon = (date, type, bid = S.boutique) => `bon-${type}-${bid}-${date}`;
+const nomFichierBon = (b, x) => `${sansAccent(titreBon(x)).replace(/ /g, "-")}-${sansAccent(b.nom).replace(/\W+/g, "-")}-${x.date}.pdf`;
+const bonsEnAttente = () => { try { return JSON.parse(lireLocal("dv-bons")) || {}; } catch { return {}; } };
+const etatsBons = {};
+function etatBon(cle) {
+  if (S.mode !== "drive") return "";
+  const e = etatsBons[cle] || (bonsEnAttente()[cle] ? "attente" : "");
+  return { envoi: "Rangement dans ton Drive…", range: "Rangé dans ton Drive, dossier « Bons ».", attente: "Pas encore rangé dans ton Drive : il le sera à la prochaine connexion." }[e] || "";
+}
+function noterBon(cle, e) { etatsBons[cle] = e; const el = $("#bon-drive"); if (el?.dataset.cle === cle) el.textContent = etatBon(cle); }
+async function rangerBon(date, type, bid = S.boutique) {
+  if (S.mode !== "drive") return;
+  const cle = cleBon(date, type, bid);
+  if (etatsBons[cle] === "envoi") return;
+  ecrireLocal("dv-bons", JSON.stringify({ ...bonsEnAttente(), [cle]: [date, type, bid] }));
+  if (!valide(jeton)) { noterBon(cle, "attente"); return; }
+  noterBon(cle, "envoi");
+  try {
+    const b = D.boutiques[bid], x = bon(bid, date, type);
+    if (x.total) {
+      const pdf = (await pdfBon(b, x)).output("blob"), deja = await chercher("depotVente", cle);
+      if (deja) await api(`${UPLOAD}/${deja.id}?uploadType=media&fields=version`, { method: "PATCH", headers: { "Content-Type": "application/pdf" }, body: pdf });
+      else await creerFichier({ name: nomFichierBon(b, x), parents: [await dossier("bons", "Bons", await dossier("dossier", "Dépôt-vente"))], appProperties: { depotVente: cle } }, pdf, "application/pdf");
+    }
+    const reste = bonsEnAttente(); delete reste[cle]; ecrireLocal("dv-bons", JSON.stringify(reste));
+    noterBon(cle, "range");
+  } catch { noterBon(cle, "attente"); }
+}
+async function rangerBonsEnAttente() { for (const [date, type, bid] of Object.values(bonsEnAttente())) await rangerBon(date, type, bid); }
+async function envoyerBon(date, type) {
+  const b = boutique(), x = bon(b.id, date, type), a = $("#bon-dest").value.trim(), msg = $("#bon-msg").value;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) { toast("Adresse e-mail à vérifier"); return; }
+  const bouton = $('[data-a="envoyer-bon"]'); bouton.disabled = true; bouton.textContent = "Envoi…";
+  try {
+    await envoyerMail({ a, cc: D.profil.email, sujet: `${titreBon(x)} du ${dateFr(date)} - ${D.profil.nom || "dépôt-vente"}`, msg, nom: nomFichierBon(b, x), faire: () => pdfBon(b, x) });
+    if ((b.email_bons || b.email_compta) !== a) modifier((d) => { tampon(d.boutiques[b.id]).email_bons = a; });
+    toast(`Bon envoyé à ${a}`);
+    rangerBon(date, type, b.id);
+  } catch (e) { erreurMail(e); }
+  bouton.disabled = false; bouton.textContent = "Envoyer par e-mail";
 }
 
 function panneauBons() {
@@ -1202,30 +1251,30 @@ async function rangerPdf(id) {
 
 const b64 = (octets) => { let s = ""; const u = new Uint8Array(octets); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const b64texte = (t) => b64(new TextEncoder().encode(t));
+function erreurMail(e) { jetonMail = null; toast(e.message === "reconnexion" ? "Connexion à Gmail expirée : réessaie" : "Pas envoyé : " + e.message); }
+async function envoyerMail({ a, cc, sujet, msg, nom, faire }) {
+  if (!valide(jetonMail)) jetonMail = await demanderJeton(SCOPE_MAIL, null);
+  const pdf = (await faire()).output("datauristring").split(",")[1], bd = "dv" + nid();
+  const mime = [`To: ${a}`, ...(cc ? [`Cc: ${cc}`] : []), `Subject: =?UTF-8?B?${b64texte(sujet)}?=`, "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${bd}"`, "", `--${bd}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
+    b64texte(msg).replace(/.{76}/g, "$&\r\n"), `--${bd}`, `Content-Type: application/pdf; name="${nom}"`,
+    `Content-Disposition: attachment; filename="${nom}"`, "Content-Transfer-Encoding: base64", "", pdf.replace(/.{76}/g, "$&\r\n"), `--${bd}--`].join("\r\n");
+  const raw = b64texte(mime).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  await api("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw }) }, false, jetonMail);
+}
 async function envoyerFacture(id) {
   const f = D.factures[id];
   const a = $("#f-dest").value.trim(), msg = $("#f-msg").value;
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) { toast("Adresse e-mail à vérifier"); return; }
   const bouton = $('[data-a="envoyer-facture"]'); bouton.disabled = true; bouton.textContent = "Envoi…";
   try {
-    if (!valide(jetonMail)) jetonMail = await demanderJeton(SCOPE_MAIL, null);
-    const doc = await pdfFacture(f);
-    const pdf = doc.output("datauristring").split(",")[1];
-    const bd = "dv" + nid();
-    const sujet = `${estAvoir(f) ? "Avoir" : "Facture"} ${f.numero} - ${f.emetteur.nom || "dépôt-vente"}`;
-    const mime = [`To: ${a}`, ...(f.emetteur.email ? [`Cc: ${f.emetteur.email}`] : []), `Subject: =?UTF-8?B?${b64texte(sujet)}?=`, "MIME-Version: 1.0",
-      `Content-Type: multipart/mixed; boundary="${bd}"`, "", `--${bd}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
-      b64texte(msg).replace(/.{76}/g, "$&\r\n"), `--${bd}`, `Content-Type: application/pdf; name="${nomFichierFacture(f)}"`,
-      `Content-Disposition: attachment; filename="${nomFichierFacture(f)}"`, "Content-Transfer-Encoding: base64", "", pdf.replace(/.{76}/g, "$&\r\n"), `--${bd}--`].join("\r\n");
-    const raw = b64texte(mime).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    await api("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raw }) }, false, jetonMail);
+    await envoyerMail({ a, cc: f.emetteur.email, sujet: `${estAvoir(f) ? "Avoir" : "Facture"} ${f.numero} - ${f.emetteur.nom || "dépôt-vente"}`, msg, nom: nomFichierFacture(f), faire: () => pdfFacture(f) });
     modifier((d) => { const x = tampon(d.factures[id]); x.envois = [...(x.envois || []), { a, le: new Date().toISOString() }]; });
     D.boutiques[f.boutique] && !D.boutiques[f.boutique].email_compta && modifier((d) => { tampon(d.boutiques[f.boutique]).email_compta = a; });
     toast(`Facture envoyée à ${a}`);
     panneauFacture(id);
   } catch (e) {
-    toast(e.message === "reconnexion" ? "Connexion à Gmail expirée : réessaie" : "Pas envoyée : " + e.message);
-    jetonMail = null; bouton.disabled = false; bouton.textContent = "Envoyer par e-mail";
+    erreurMail(e); bouton.disabled = false; bouton.textContent = "Envoyer par e-mail";
   }
 }
 
@@ -1327,7 +1376,7 @@ const A = {
   deconnexion: () => {
     if (S.attente && !confirm("Des changements ne sont pas encore envoyés au Drive. Se déconnecter quand même ?")) return;
     if (jeton && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(jeton.t, () => {});
-    for (const k of ["dv-jeton", "dv-mode", "dv-donnees", "dv-attente", "dv-distant", "dv-email", "dv-essai", "dv-couts", "dv-couts-attente"]) ecrireLocal(k, null);
+    for (const k of ["dv-jeton", "dv-mode", "dv-donnees", "dv-attente", "dv-distant", "dv-email", "dv-essai", "dv-couts", "dv-couts-attente", "dv-bons"]) ecrireLocal(k, null);
     location.reload();
   },
   aller: (el) => { fermer(); S.vue = el.dataset.vue; rendre(); scrollTo(0, 0); },
@@ -1379,9 +1428,11 @@ const A = {
   "pdf-bon": async (el) => {
     try {
       const b = boutique(), x = bon(b.id, el.dataset.date, el.dataset.type);
-      telecharger(await pdfBon(b, x), `${sansAccent(titreBon(x)).replace(/ /g, "-")}-${sansAccent(b.nom).replace(/\W+/g, "-")}-${x.date}.pdf`);
+      telecharger(await pdfBon(b, x), nomFichierBon(b, x));
+      rangerBon(x.date, x.type);
     } catch (e) { toast(e.message); }
   },
+  "envoyer-bon": (el) => envoyerBon(el.dataset.date, el.dataset.type),
   sens: (el) => { garderCondDepot(); panneauDepot(el.dataset.s); },
   // remplace le dépôt préparé par les quantités affichées (aucune quantité : il disparaît)
   preparer: () => {
@@ -1392,7 +1443,7 @@ const A = {
       for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: "depot", qte: n, date: aujourdhui(), cond, supprime: true, prepare: true });
     });
     S.depot = null; fermer();
-    toast(ids.length ? "Dépôt préparé, à valider en boutique" : "Dépôt préparé effacé");
+    toast(ids.length ? "Dépôt prévu enregistré : fais son bon une fois en boutique" : "Dépôt prévu effacé");
   },
   qdep: (el) => { const i = el.parentNode.querySelector("input"); i.value = Math.max(0, (+i.value || 0) + +el.dataset.d); S.depot.q[S.depot.sens][el.dataset.id] = +i.value; },
   "valider-depot": () => {
@@ -1410,7 +1461,7 @@ const A = {
       if (dep.sens === "depot") tampon(d.boutiques[b.id]).cond = cond;  // proposées au prochain dépôt
     });
     const n = ids.reduce((s, [, x]) => s + x, 0);
-    S.depot = null; panneauBon(date, dep.sens);
+    S.depot = null; panneauBon(date, dep.sens); rangerBon(date, dep.sens);
     toast(dep.sens === "depot" ? `${pluriel(n, "marque-page")} déposé${n > 1 ? "s" : ""}` : `${pluriel(n, "marque-page")} retiré${n > 1 ? "s" : ""}`);
   },
   "editer-modele": (el) => { garderCondDepot(); panneauModele(el.dataset.id, el.dataset.retour); },

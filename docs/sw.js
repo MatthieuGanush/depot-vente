@@ -1,7 +1,7 @@
 // Dépôt-vente : rend l'appli installable et utilisable hors ligne.
 // Nos fichiers : réseau d'abord (mises à jour immédiates), copie locale si pas de réseau.
 // Bibliothèques jsdelivr (adresses versionnées) : copie locale d'abord.
-const CACHE = "depot-vente-v7";
+const CACHE = "depot-vente-v8";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
