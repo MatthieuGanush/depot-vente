@@ -422,7 +422,7 @@ function demanderJeton(scope, cle, invite) {
 // Google ne donne à une page web qu'un accès d'une heure. À l'ouverture, on passe par Google sans rien
 // demander (prompt=none) et on revient ici avec un nouvel accès. Il faut que l'adresse RETOUR soit dans les
 // « URI de redirection autorisés » du client OAuth, sinon Google affiche une erreur : d'où l'interrupteur.
-const RETOUR_AUTO = false;
+const RETOUR_AUTO = true;
 const RETOUR = new URL("./", location.href).href;
 function lireRetour() {
   const h = new URLSearchParams(location.hash.slice(1));
