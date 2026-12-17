@@ -342,6 +342,29 @@ function etat(bid) {
   return { parModele, t };
 }
 
+// Dépôt préparé à l'atelier, pas encore en boutique : des lignes « dépôt » marquées supprime + prepare.
+// Le widget et les autres applis les ignorent donc, tout en les gardant dans le fichier.
+const prepares = (bid) => Object.values(D.mouvements).filter((m) => m.prepare && m.supprime && m.boutique === bid);
+
+// Bon d'un jour : seulement ce qui a été déposé (ou retiré) ce jour-là
+const surBon = (m) => m.type === "retour" || (m.type === "depot" && m.note !== "correction au point");
+function bon(bid, date, type) {
+  const g = {};
+  for (const m of mouvements(bid)) {
+    if (m.date !== date || m.type !== type || !surBon(m)) continue;
+    const cond = type === "depot" ? condDepot(m) : null, defect = m.motif === "defectueux";
+    const l = g[`${m.modele}|${JSON.stringify(cond)}|${defect}`] ??= { modele: D.modeles[m.modele], cond, defect, qte: 0 };
+    l.qte += m.qte;
+  }
+  const lignes = Object.values(g).sort((a, b) => nomModele(a.modele).localeCompare(nomModele(b.modele)));
+  return { date, type, lignes, total: lignes.reduce((s, l) => s + l.qte, 0) };
+}
+function bons(bid) {
+  const cles = new Set(mouvements(bid).filter(surBon).map((m) => `${m.date}|${m.type}`));
+  return [...cles].sort().reverse().map((c) => bon(bid, ...c.split("|")));
+}
+const titreBon = (x) => x.type === "depot" ? "Bon de dépôt" : "Bon de retrait";
+
 // fusion de deux versions des données : chaque élément garde la version la plus récente
 function fusionner(a, b) {
   if (!b || b.format !== "depot-vente") return a;
@@ -395,6 +418,39 @@ function demanderJeton(scope, cle, invite) {
     clients[scope].error_callback = (e) => ko(new Error(e.type === "popup_closed" ? "connexion annulée" : e.type));
     clients[scope].requestAccessToken({ prompt: invite ? "select_account" : "", login_hint: lireLocal("dv-email") || undefined });
   });
+}
+// Google ne donne à une page web qu'un accès d'une heure. À l'ouverture, on passe par Google sans rien
+// demander (prompt=none) et on revient ici avec un nouvel accès. Il faut que l'adresse RETOUR soit dans les
+// « URI de redirection autorisés » du client OAuth, sinon Google affiche une erreur : d'où l'interrupteur.
+const RETOUR_AUTO = false;
+const RETOUR = new URL("./", location.href).href;
+function lireRetour() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.has("state")) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  const attendu = lireLocal("dv-etat"); ecrireLocal("dv-etat", null);
+  if (!attendu || h.get("state") !== attendu || !h.get("access_token") || !(h.get("scope") || "").includes(SCOPE_DRIVE)) return;
+  jeton = { t: h.get("access_token"), exp: Date.now() + (+h.get("expires_in") || 3600) * 1000 };
+  ecrireLocal("dv-jeton", JSON.stringify(jeton));
+}
+// true si la page part chez Google ; jamais pendant une saisie, ni deux fois en 10 minutes (pas de boucle)
+async function renouveler() {
+  const occupe = () => !$("#panneau").classList.contains("cache") || Object.keys(S.compte || {}).length || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  if (!RETOUR_AUTO || S.mode !== "drive" || valide(jeton) || Date.now() - (+lireLocal("dv-essai") || 0) < 600000 || occupe()) return false;
+  try { await fetch("https://accounts.google.com/gsi/client", { mode: "no-cors", cache: "no-store" }); } catch { return false; }  // pas de réseau : on reste ici
+  if (occupe() || valide(jeton)) return false;
+  const etat = nid() + nid();
+  ecrireLocal("dv-etat", etat); ecrireLocal("dv-essai", String(Date.now()));
+  const u = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: RETOUR, response_type: "token", scope: SCOPE_DRIVE, prompt: "none", state: etat });
+  if (lireLocal("dv-email")) u.set("login_hint", lireLocal("dv-email"));
+  location.replace("https://accounts.google.com/o/oauth2/v2/auth?" + u);
+  return true;
+}
+// retient le compte utilisé, pour que Google ne redemande pas lequel choisir
+async function retenirCompte() {
+  if (lireLocal("dv-email")) return;
+  const r = await api("about?fields=user(emailAddress)");
+  if (r.user?.emailAddress) ecrireLocal("dv-email", r.user.emailAddress);
 }
 async function connecter(invite) { if (!valide(jeton)) jeton = await demanderJeton(SCOPE_DRIVE, "dv-jeton", invite); }
 
@@ -457,12 +513,58 @@ async function synchro() {
     }
     S.attente = false; ecrireLocal("dv-attente", null);
     ecrireLocal("dv-distant", JSON.stringify(S.distant));
+    await synchroCouts();
+    await retenirCompte().catch(() => {});
   } catch (e) {
     S.erreur = e.message === "reconnexion" ? "" : e.message;
   } finally {
     S.syncEnCours = false; etatSynchro();
     if (S.resync) { S.resync = false; synchro(); }
   }
+}
+
+// ---------- coûts de revient : privés, dans un fichier à part, HORS du dossier partagé -----------
+// URSSAF 12,3 % = vente de marchandises (micro-entreprise, 2026) ; 0,3 % = formation professionnelle (artisan)
+let C = { format: "depot-vente-couts", maj: 0, piece: null, urssaf: 12.3, autres: 0.3, modeles: {} };
+try { const l = JSON.parse(lireLocal("dv-couts")); if (l?.format === C.format) C = l; } catch {}
+let distantCouts = null;
+function modifierCouts(fn) {
+  fn(C); tampon(C);
+  ecrireLocal("dv-couts", JSON.stringify(C)); ecrireLocal("dv-couts-attente", "1");
+  clearTimeout(modifier.t); modifier.t = setTimeout(synchro, 1200);
+}
+async function synchroCouts() {
+  const f = await chercher("depotVente", "couts");
+  if (f && f.version !== distantCouts) {
+    const x = await api(`files/${f.id}?alt=media`);
+    if (x.format === C.format && x.maj > C.maj) { C = x; ecrireLocal("dv-couts", JSON.stringify(C)); ecrireLocal("dv-couts-attente", null); }
+    distantCouts = f.version;
+  }
+  if (!lireLocal("dv-couts-attente")) return;
+  const envoye = C.maj, corps = JSON.stringify(C);
+  const r = f ? await api(`${UPLOAD}/${f.id}?uploadType=media&fields=version`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: corps })
+    : await creerFichier({ name: "depot-vente-mes-couts (privé).json", appProperties: { depotVente: "couts" } }, corps, "application/json");
+  distantCouts = r.version;
+  if (C.maj === envoye) ecrireLocal("dv-couts-attente", null);
+}
+// bénéfice net sur les ventes, toutes boutiques : ce qui te revient − coût des pièces vendues − cotisations
+function benefice(mois) {
+  const r = { qte: 0, part: 0, pieces: 0, urssaf: 0, autres: 0, net: 0, sansCout: 0, parModele: {} };
+  for (const b of boutiques()) {
+    const al = allocation(b.id).parVente;
+    for (const m of mouvements(b.id)) {
+      if (m.type !== "vente" || (mois && !m.date.startsWith(mois))) continue;
+      const part = partVente(al, m.id), cout = C.modeles[m.modele] ?? C.piece;
+      if (cout == null) r.sansCout += m.qte;
+      const pieces = m.qte * (cout || 0), u = part * (C.urssaf || 0) / 100, a = part * (C.autres || 0) / 100;
+      r.qte += m.qte; r.part += part; r.pieces += pieces; r.urssaf += u; r.autres += a;
+      const e = r.parModele[m.modele] ??= { qte: 0, net: 0 };
+      e.qte += m.qte; e.net += part - pieces - u - a;
+    }
+  }
+  for (const k of ["part", "pieces", "urssaf", "autres"]) r[k] = arrondi(r[k]);
+  r.net = arrondi(r.part - r.pieces - r.urssaf - r.autres);
+  return r;
 }
 
 function etatSynchro(enCours) {
@@ -491,7 +593,7 @@ function ouvrirAppli() {
   $("#accueil").classList.add("cache"); $("#appli").classList.remove("cache");
   S.boutique = boutiques().find((b) => b.id === lireLocal("dv-boutique"))?.id || boutiques()[0]?.id || null;
   rendre();
-  if (S.mode === "drive") synchro();
+  if (S.mode === "drive") renouveler().then((parti) => parti || synchro());
 }
 
 // ---------- rendu --------------------------------------------------------------------------
@@ -568,8 +670,10 @@ VUES.stock = () => {
   </div>`;
   if (epuises.length) h += `<div class="alerte">⚑ <span><b>À réassortir :</b> ${epuises.map((m) => esc(nomModele(m))).join(", ")}</span></div>`;
   if (prochain && prochain <= ajouterJours(aujourdhui(), 7)) h += `<div class="alerte">⏰ <span><b>Point prévu</b> ${prochain < aujourdhui() ? "depuis le" : "le"} ${dateFr(prochain)}.</span> <button class="lien" data-a="aller" data-vue="point">Faire le point</button></div>`;
+  const prep = prepares(b.id).reduce((n, m) => n + m.qte, 0);
+  if (prep) h += `<div class="alerte">✂ <span><b>Dépôt préparé :</b> ${pluriel(prep, "marque-page")}, pas encore en boutique.</span> <button class="lien" data-a="depot">Ouvrir</button></div>`;
   h += `<div class="titre-liste"><h2>Modèles en boutique</h2>
-    <button class="btn" data-a="depot">＋ Déposer</button><button class="btn" data-a="fiche-pdf">Fiche de dépôt</button></div>`;
+    <button class="btn" data-a="depot">＋ Déposer</button><button class="btn" data-a="retirer">↩ Retirer</button><button class="btn" data-a="bons">Bons</button><button class="btn" data-a="benefice">Mon bénéfice</button></div>`;
   if (!ms.length) h += `<div class="carte vide">Rien n'est encore déposé ici. <button class="lien" data-a="depot">Faire un dépôt</button></div>`;
   else h += `<div class="lignes">${ms.map((m) => {
     const e = parModele[m.id];
@@ -642,7 +746,7 @@ VUES.historique = () => {
   let h = entete("Historique", "Tout ce qui a été enregistré. Une erreur ? La croix l'efface (sauf une vente déjà facturée), le crayon ✎ modifie un dépôt : ce qui te revient par pièce, les quantités.");
   if (!ms.length) return h + `<div class="carte vide">Rien pour l'instant.</div>`;
   let jour = "";
-  const libs = { depot: "déposé", vente: "vendu", retour: "repris" };
+  const libs = { depot: "déposé", vente: "vendu", retour: "retiré" };
   for (const m of ms) {
     if (m.date !== jour) { if (jour) h += `</div>`; jour = m.date; h += `<div class="jour-h">${dateFr(jour)}</div><div class="lignes">`; }
     const mo = D.modeles[m.modele];
@@ -716,23 +820,70 @@ function toast(msg, annuler) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("cache"), annuler ? 6000 : 3500);
 }
 
-function panneauDepot() {
+function panneauDepot(sens) {
   const b = boutique();
   const { parModele } = etat(b.id);
-  S.depot ??= { sens: "depot", q: {}, date: aujourdhui() };
-  const dep = S.depot;
-  panneau(`<h2>${dep.sens === "depot" ? "Déposer des marque-pages" : "Reprendre des marque-pages"}</h2>
-    <p class="muted petit">${esc(b.nom)} · indique les quantités ${dep.sens === "depot" ? "apportées" : "que tu ramènes à l'atelier"}.</p>
-    <div class="rang" style="margin:0 0 6px"><button class="btn ${dep.sens === "depot" ? "principal" : ""}" data-a="sens" data-s="depot">Déposer</button><button class="btn ${dep.sens === "retour" ? "principal" : ""}" data-a="sens" data-s="retour">Reprendre</button></div>
-    <div class="liste-choix">${modeles().map((m) => `<div class="ligne">
+  const prep = prepares(b.id);
+  if (S.depot?.b !== b.id) S.depot = { b: b.id, sens: "depot", q: { depot: Object.fromEntries(prep.map((m) => [m.modele, m.qte])), retour: {} }, date: null, cond: prep[0]?.cond };
+  if (sens) S.depot.sens = sens;
+  const dep = S.depot, q = dep.q[dep.sens], ajout = dep.sens === "depot";
+  const ms = modeles().filter((m) => ajout || parModele[m.id]?.reste > 0);
+  panneau(`<h2>${ajout ? "Déposer des marque-pages" : "Retirer des marque-pages"}</h2>
+    <p class="muted petit">${esc(b.nom)} · indique les quantités ${ajout ? "apportées" : "que tu retires du présentoir"}.</p>
+    <div class="rang" style="margin:0 0 6px"><button class="btn ${ajout ? "principal" : ""}" data-a="sens" data-s="depot">Déposer</button><button class="btn ${ajout ? "" : "principal"}" data-a="sens" data-s="retour">Retirer</button></div>
+    <div class="liste-choix">${ms.map((m) => `<div class="ligne">
       <span class="pastille" style="background:${esc(m.teinte)}"></span>
       <div class="nom"><b>${esc(m.nom)}</b><span>${esc(m.couleur)} · en boutique : ${parModele[m.id]?.reste || 0}</span></div>
-      <div class="pas"><button data-a="qdep" data-id="${m.id}" data-d="-1">−</button><input type="number" inputmode="numeric" min="0" value="${dep.q[m.id] || 0}" data-change="qdep" data-id="${m.id}"><button data-a="qdep" data-id="${m.id}" data-d="1">+</button></div>
-    </div>`).join("")}</div>
-    <button class="lien" data-a="editer-modele" data-retour="depot" style="margin-top:10px">＋ Nouveau modèle</button>
-    ${dep.sens === "depot" ? `<h3 style="margin-top:16px">Conditions de ce dépôt</h3>${editeurCond("d", dep.cond !== undefined ? dep.cond : condDefaut(b))}` : ""}
-    <label>Date</label><input type="date" value="${dep.date}" data-change="date-depot">
-    <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="valider-depot">Enregistrer</button></div>`);
+      <div class="pas"><button data-a="qdep" data-id="${m.id}" data-d="-1">−</button><input type="number" inputmode="numeric" min="0" value="${q[m.id] || 0}" data-change="qdep" data-id="${m.id}"><button data-a="qdep" data-id="${m.id}" data-d="1">+</button></div>
+    </div>`).join("") || `<div class="vide">Rien en boutique</div>`}</div>
+    ${ajout ? `<button class="lien" data-a="editer-modele" data-retour="depot" style="margin-top:10px">＋ Nouveau modèle</button>
+    <h3 style="margin-top:16px">Conditions de ce dépôt</h3>${editeurCond("d", dep.cond !== undefined ? dep.cond : condDefaut(b))}` : ""}
+    <label>Date ${ajout ? "du dépôt en boutique" : "du retrait"}</label><input type="date" value="${dep.date || aujourdhui()}" data-change="date-depot">
+    ${ajout ? `<p class="muted petit">Tu prépares à l'atelier ? « Garder pour plus tard » : le stock ne bouge pas. Une fois devant le présentoir, rouvre ce dépôt et touche « C'est en boutique ».</p>` : ""}
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button>${ajout ? `<button class="btn" data-a="preparer" style="white-space:normal">Garder pour plus tard</button>` : ""}<button class="btn principal" data-a="valider-depot" style="white-space:normal">${ajout ? "C'est en boutique" : "Retirer"}</button></div>`);
+}
+
+function panneauBon(date, type) {
+  const x = bon(S.boutique, date, type);
+  panneau(`<h2>${titreBon(x)} du ${dateFr(date)}</h2>
+    <p class="muted petit">${esc(boutique().nom)} · seulement ce qui a été ${type === "depot" ? "déposé" : "retiré"} ce jour-là.</p>
+    <table><tr><th>Modèle</th><th class="d">Quantité</th></tr>${x.lignes.map((l) => `<tr><td>${esc(nomModele(l.modele))}${l.defect ? ` <span class="muted petit">défectueux</span>` : ""}</td><td class="d">${l.qte}</td></tr>`).join("")}
+    <tr class="total"><td>Total</td><td class="d">${x.total}</td></tr></table>
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button><button class="btn principal" data-a="pdf-bon" data-date="${date}" data-type="${type}">Éditer le bon (PDF)</button></div>`);
+}
+
+function panneauBons() {
+  panneau(`<h2>Bons de dépôt et de retrait</h2>
+    <p class="muted petit">${esc(boutique().nom)} · un bon par jour, sans les dépôts précédents ni les ventes.</p>
+    <div class="lignes">${bons(S.boutique).map((x) => `<div class="facture"><div class="nom"><b>${titreBon(x)}</b><br><span class="muted petit">${dateFr(x.date)} · ${pluriel(x.total, "marque-page")}</span></div>
+      <button class="btn" data-a="voir-bon" data-date="${x.date}" data-type="${x.type}">Ouvrir</button></div>`).join("") || `<div class="vide">Aucun dépôt pour l'instant</div>`}</div>
+    <div class="rang"><button class="btn" data-a="fiche-pdf">État complet du dépôt-vente (PDF)</button></div>
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
+}
+
+function resumeBenefice() {
+  const t = benefice(), mois = benefice(aujourdhui().slice(0, 7));
+  const l = (nom, v) => `<tr><td>${nom}</td><td class="d">${euro(v)}</td></tr>`;
+  return `<div class="chiffres" style="margin-top:10px"><div class="chiffre accent"><small>Bénéfice net</small><b>${euro(t.net)}</b><span>${pluriel(t.qte, "vente")}${t.qte ? ` · ${euro(t.net / t.qte)} par pièce` : ""}</span></div>
+      <div class="chiffre"><small>Ce mois-ci</small><b>${euro(mois.net)}</b><span>${pluriel(mois.qte, "vente")}</span></div></div>
+    ${t.sansCout ? `<div class="alerte">✎ <span>Indique ce que te coûte un marque-page, plus bas : pour l'instant ${t.sansCout > 1 ? `${t.sansCout} ventes sont comptées` : "1 vente est comptée"} sans coût de fabrication.</span></div>` : ""}
+    <table style="margin-top:10px">${l("Ce qui te revient sur les ventes", t.part)}${l("Fabrication des pièces vendues", -t.pieces)}${l("URSSAF", -t.urssaf)}${l("Autres prélèvements", -t.autres)}
+      <tr class="total"><td>Pour toi, net</td><td class="d">${euro(t.net)}</td></tr></table>
+    ${t.qte ? `<h3 style="margin-top:18px">Par modèle</h3><table><tr><th>Modèle</th><th class="d">Vendus</th><th class="d">Net</th></tr>
+      ${Object.entries(t.parModele).sort(([, x], [, y]) => y.net - x.net).map(([id, e]) => `<tr><td>${esc(nomModele(D.modeles[id]))}</td><td class="d">${e.qte}</td><td class="d">${euro(e.net)}</td></tr>`).join("")}</table>` : ""}`;
+}
+function panneauBenefice() {
+  const champ = (cle, v) => `<input type="number" inputmode="decimal" step="0.01" min="0" data-cout="${cle}" value="${v ?? ""}"`;
+  panneau(`<h2>Mon bénéfice</h2>
+    <p class="muted petit">Rien que pour toi : n'apparaît ni sur les bons, ni sur les factures, ni dans ton suivi partagé. Toutes boutiques, ventes facturées ou non.</p>
+    <div id="benefice">${resumeBenefice()}</div>
+    <h3 style="margin-top:20px">Mes coûts</h3>
+    <label>Fabrication d'un marque-page (€) : cuir, fil, emballage…</label>${champ("piece", C.piece)} placeholder="par exemple 2,50">
+    <div class="grille2"><div><label>URSSAF (%)</label>${champ("urssaf", C.urssaf)}></div><div><label>Autres prélèvements (%) : formation, impôt…</label>${champ("autres", C.autres)}></div></div>
+    <p class="muted petit">12,3 % est le taux 2026 de la vente de marchandises en micro-entreprise, 0,3 % la formation professionnelle des artisans. Avec l'ACRE c'est moins : mets le taux de ton compte URSSAF.</p>
+    <details><summary class="lien">Un coût différent selon le modèle</summary>
+      ${modeles().map((m) => `<label>${esc(nomModele(m))} (€)</label>${champ("m:" + m.id, C.modeles[m.id])} placeholder="comme les autres">`).join("")}</details>
+    <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
 }
 
 // modifier un dépôt déjà fait : toutes les lignes « dépôt » de ce jour dans la boutique
@@ -800,7 +951,7 @@ function panneauDetail(id) {
     <div class="chiffres" style="margin-top:14px"><div class="chiffre"><small>En boutique</small><b>${e.reste ?? 0}</b></div><div class="chiffre"><small>Vendus</small><b>${e.vendu ?? 0}</b></div><div class="chiffre"><small>Pour toi</small><b>${euro(e.part || 0)}</b></div></div>
     <div class="rang"><button class="btn" data-a="vendu" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Noter un marque-page vendu">＋1 vente</button><button class="btn" data-a="plus1" data-id="${id}">＋1 déposé</button><button class="btn" data-a="defectueux" data-id="${id}" ${(e.reste ?? 0) <= 0 ? "disabled" : ""} title="Retirer de la vente un marque-page abîmé (il ne compte pas comme vendu)">Défectueux</button><button class="btn" data-a="editer-modele" data-id="${id}">Modifier le modèle</button></div>
     <h3 style="margin-top:18px">Mouvements</h3>
-    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique · <button class="lien" data-a="editer-depot" data-date="${x.date}">modifier</button>` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : x.motif === "defectueux" ? "défectueux, retiré de la vente" : "repris"}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
+    <div class="lignes">${ms.map((x) => `<div class="mvt"><span class="q ${x.type}">${x.type === "vente" ? "−" : x.type === "depot" ? "+" : "↩"}${x.qte}</span><span class="nom">${dateFr(x.date)} <span class="muted petit">${x.type === "depot" ? esc(texteCondition(condDepot(x))) + ` · ${lots[x.id]?.reste ?? 0} encore en boutique · <button class="lien" data-a="editer-depot" data-date="${x.date}">modifier</button>` : x.type === "vente" ? euro(partVente(parVente, x.id)) + " pour toi" : x.motif === "defectueux" ? "défectueux, retiré de la vente" : "retiré"}${x.note ? " · " + esc(x.note) : ""}</span></span></div>`).join("") || `<div class="vide">Aucun</div>`}</div>
     <div class="pied"><button class="btn" data-a="fermer">Fermer</button></div>`);
 }
 
@@ -995,6 +1146,47 @@ async function pdfFiche(b) {
   return doc;
 }
 
+async function pdfBon(b, x) {
+  const { doc, T } = await nouveauPdf();
+  const p = D.profil, depot = x.type === "depot";
+  const conds = depot ? [...new Set(x.lignes.map((l) => texteCondition(l.cond)))] : [];
+  const gras = (g) => doc.setFont("helvetica", g ? "bold" : "normal");
+  doc.setFillColor(...CUIR); doc.rect(0, 0, 210, 6, "F");
+  doc.setTextColor(...ENCRE); gras(1); doc.setFontSize(18); T(`${titreBon(x)} : marque-pages`, 18, 23);
+  gras(0); doc.setFontSize(11); doc.setTextColor(...GRIS); T(`${depot ? "Déposés" : "Retirés"} le ${dateFr(x.date)}`, 18, 30);
+  doc.setTextColor(...ENCRE); doc.setFontSize(9.5);
+  let y = 42;
+  const bloc = (px, titre, ls) => { ls = ls.filter(Boolean).flatMap((l) => doc.splitTextToSize(pdfTxt(l), 82)); gras(1); T(titre, px, y); gras(0); ls.forEach((l, i) => T(l, px, y + 5.5 + i * 4.8)); return ls.length; };
+  const n = Math.max(bloc(18, "CRÉATRICE", [p.nom, ...(p.adresse || "").split("\n"), p.telephone, p.email, p.siret ? "SIRET " + p.siret : "SIRET en cours d'attribution"]),
+    bloc(110, depot ? "BOUTIQUE & CONDITIONS" : "BOUTIQUE", [b.nom, ...(b.adresse || "").split("\n"), ...conds, depot && b.materiel && "Matériel laissé : " + b.materiel]));
+  y += 12 + n * 4.8;
+  const cols = [["Modèle", 21, "left"], ["Quantité", depot ? 120 : 160, "right"], ["Prix de vente", depot ? 152 : 189, "right"], ...(depot ? [["Pour la créatrice", 189, "right"]] : [])];
+  const tete = () => {
+    doc.setFillColor(239, 230, 216); doc.rect(18, y, 174, 8, "F"); gras(1); doc.setFontSize(9);
+    for (const [l, px, a] of cols) T(l, px, y + 5.4, { align: a });
+    gras(0); doc.setFontSize(10); y += 8;
+  };
+  tete();
+  for (const l of x.lignes) {
+    if (y > 265) { doc.addPage(); y = 18; tete(); }
+    y += 7;
+    const prix = l.modele?.prix || 0;
+    const v = [nomModele(l.modele) + (l.defect ? " (défectueux)" : ""), l.qte, pdfEuro(prix), pdfEuro(partDe(l.cond, prix))];
+    cols.forEach(([, px, a], i) => T(String(v[i]), px, y, { align: a }));
+    doc.setDrawColor(228, 216, 198); doc.line(18, y + 2.8, 192, y + 2.8);
+  }
+  y += 9; gras(1); T(`Total ${depot ? "déposé" : "retiré"}`, 21, y); T(String(x.total), cols[1][1], y, { align: "right" }); gras(0);
+  y += 14;
+  if (y > 225) { doc.addPage(); y = 24; }
+  const rappel = doc.splitTextToSize(pdfTxt(depot ? "Les marque-pages confiés restent la propriété de la créatrice jusqu'à leur vente."
+    : "Ces marque-pages ont été retirés du présentoir et rendus à la créatrice : ils ne font plus partie du dépôt."), 174);
+  doc.setFontSize(9.5); doc.setTextColor(...GRIS); doc.text(rappel, 18, y); y += rappel.length * 4.6 + 12;
+  doc.setTextColor(...ENCRE);
+  T("Pour la créatrice (signature) :", 18, y); T("Pour la boutique (signature / tampon) :", 110, y);
+  T("Date :", 18, y + 30); T("Date :", 110, y + 30);
+  return doc;
+}
+
 const nomFichierFacture = (f) => `${estAvoir(f) ? "Avoir" : "Facture"}-${f.numero}.pdf`;
 async function telecharger(doc, nom) { doc.save(nom); }
 
@@ -1135,7 +1327,7 @@ const A = {
   deconnexion: () => {
     if (S.attente && !confirm("Des changements ne sont pas encore envoyés au Drive. Se déconnecter quand même ?")) return;
     if (jeton && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(jeton.t, () => {});
-    for (const k of ["dv-jeton", "dv-mode", "dv-donnees", "dv-attente", "dv-distant"]) ecrireLocal(k, null);
+    for (const k of ["dv-jeton", "dv-mode", "dv-donnees", "dv-attente", "dv-distant", "dv-email", "dv-essai", "dv-couts", "dv-couts-attente"]) ecrireLocal(k, null);
     location.reload();
   },
   aller: (el) => { fermer(); S.vue = el.dataset.vue; rendre(); scrollTo(0, 0); },
@@ -1179,21 +1371,47 @@ const A = {
   },
   "annuler-toast": () => { toast.annuler?.(); toast.annuler = null; $("#toast").classList.add("cache"); },
   detail: (el) => panneauDetail(el.dataset.id),
-  depot: () => panneauDepot(),
-  sens: (el) => { garderCondDepot(); S.depot.sens = el.dataset.s; panneauDepot(); },
-  qdep: (el) => { const i = el.parentNode.querySelector("input"); i.value = Math.max(0, (+i.value || 0) + +el.dataset.d); S.depot.q[el.dataset.id] = +i.value; },
+  depot: () => panneauDepot("depot"),
+  retirer: () => panneauDepot("retour"),
+  bons: () => panneauBons(),
+  benefice: () => panneauBenefice(),
+  "voir-bon": (el) => panneauBon(el.dataset.date, el.dataset.type),
+  "pdf-bon": async (el) => {
+    try {
+      const b = boutique(), x = bon(b.id, el.dataset.date, el.dataset.type);
+      telecharger(await pdfBon(b, x), `${sansAccent(titreBon(x)).replace(/ /g, "-")}-${sansAccent(b.nom).replace(/\W+/g, "-")}-${x.date}.pdf`);
+    } catch (e) { toast(e.message); }
+  },
+  sens: (el) => { garderCondDepot(); panneauDepot(el.dataset.s); },
+  // remplace le dépôt préparé par les quantités affichées (aucune quantité : il disparaît)
+  preparer: () => {
+    const b = boutique(), cond = lireCond("d"), ids = Object.entries(S.depot.q.depot).filter(([, n]) => n > 0);
+    if (!ids.length && !prepares(b.id).length) { toast("Aucune quantité indiquée"); return; }
+    modifier((d) => {
+      for (const m of prepares(b.id)) tampon(m).prepare = false;
+      for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: "depot", qte: n, date: aujourdhui(), cond, supprime: true, prepare: true });
+    });
+    S.depot = null; fermer();
+    toast(ids.length ? "Dépôt préparé, à valider en boutique" : "Dépôt préparé effacé");
+  },
+  qdep: (el) => { const i = el.parentNode.querySelector("input"); i.value = Math.max(0, (+i.value || 0) + +el.dataset.d); S.depot.q[S.depot.sens][el.dataset.id] = +i.value; },
   "valider-depot": () => {
-    const b = boutique(), dep = S.depot;
-    const ids = Object.entries(dep.q).filter(([, n]) => n > 0);
+    const b = boutique(), dep = S.depot, date = dep.date || aujourdhui();
+    const ids = Object.entries(dep.q[dep.sens]).filter(([, n]) => n > 0);
     if (!ids.length) { toast("Aucune quantité indiquée"); return; }
+    if (dep.sens === "retour") {
+      const { parModele } = etat(b.id), trop = ids.find(([mid, n]) => n > (parModele[mid]?.reste || 0));
+      if (trop) { toast(`${nomModele(D.modeles[trop[0]])} : il n'en reste que ${parModele[trop[0]]?.reste || 0} en boutique`); return; }
+    }
     const cond = dep.sens === "depot" ? lireCond("d") : undefined;
     modifier((d) => {
-      for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: dep.sens, qte: n, date: dep.date, ...(dep.sens === "depot" ? { cond } : {}) });
+      if (dep.sens === "depot") for (const m of prepares(b.id)) tampon(m).prepare = false;
+      for (const [mid, n] of ids) ajouterMouvement(d, { boutique: b.id, modele: mid, type: dep.sens, qte: n, date, ...(dep.sens === "depot" ? { cond } : {}) });
       if (dep.sens === "depot") tampon(d.boutiques[b.id]).cond = cond;  // proposées au prochain dépôt
     });
     const n = ids.reduce((s, [, x]) => s + x, 0);
-    S.depot = null; fermer();
-    toast(dep.sens === "depot" ? `${pluriel(n, "marque-page")} déposé${n > 1 ? "s" : ""}` : `${pluriel(n, "marque-page")} repris`);
+    S.depot = null; panneauBon(date, dep.sens);
+    toast(dep.sens === "depot" ? `${pluriel(n, "marque-page")} déposé${n > 1 ? "s" : ""}` : `${pluriel(n, "marque-page")} retiré${n > 1 ? "s" : ""}`);
   },
   "editer-modele": (el) => { garderCondDepot(); panneauModele(el.dataset.id, el.dataset.retour); },
   teinte: (el) => { $$(".teintes button").forEach((b) => b.classList.toggle("choisie", b === el)); $("#m-teinte").value = el.dataset.t; },
@@ -1289,11 +1507,16 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const el = e.target;
   if (el.dataset.profil) { modifier((d) => { d.profil[el.dataset.profil] = el.value.trim(); tampon(d.profil); }); return; }
+  if (el.dataset.cout) {
+    const k = el.dataset.cout, v = el.value === "" ? null : Math.max(0, +el.value || 0);
+    modifierCouts((c) => { if (k.startsWith("m:")) { if (v == null) delete c.modeles[k.slice(2)]; else c.modeles[k.slice(2)] = v; } else c[k] = v; });
+    $("#benefice").innerHTML = resumeBenefice(); return;
+  }
   switch (el.dataset.change) {
     case "boutique": S.boutique = el.value; ecrireLocal("dv-boutique", el.value); S.compte = {}; rendre(); break;
     case "compte": S.compte[el.dataset.id] = Math.max(0, +el.value || 0); rendre(); break;
     case "date-point": S.datePoint = el.value; break;
-    case "qdep": S.depot.q[el.dataset.id] = Math.max(0, +el.value || 0); break;
+    case "qdep": S.depot.q[S.depot.sens][el.dataset.id] = Math.max(0, Math.round(+el.value || 0)); break;
     case "date-depot": S.depot.date = el.value; break;
     case "theme": ecrireLocal("dv-theme", el.value || null); appliquerTheme(); break;
   }
@@ -1310,13 +1533,14 @@ $("#fichier-json").addEventListener("change", async (e) => {
   } catch (err) { toast("Restauration impossible : " + err.message); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && S.mode === "drive") synchro(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.mode === "drive") renouveler().then((parti) => parti || synchro()); });
 setInterval(() => { if (!document.hidden && S.mode === "drive") synchro(); }, 60000);
 window.addEventListener("beforeunload", (e) => { if (S.attente && S.mode === "drive" && valide(jeton)) e.preventDefault(); });
 
 function appliquerTheme() { const t = lireLocal("dv-theme"); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
 appliquerTheme();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+lireRetour();
 demarrer();
 </script>
 </body>
